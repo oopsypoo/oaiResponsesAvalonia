@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -548,10 +547,8 @@ public partial class MainWindow : Window
 
     private void menuExit_Click(object? sender, RoutedEventArgs e)
     {
-        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.Shutdown(0);
-        else
-            Close();
+        // Route menu Exit through the window Closing handler so shutdown sync can run.
+        Close();
     }
 
     private async void menuAvailableModels_Click(object? sender, RoutedEventArgs e)

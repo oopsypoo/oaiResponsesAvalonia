@@ -365,6 +365,37 @@ public sealed class ProtonFileSyncServiceTests
         }
     }
 
+    [Fact]
+    public async Task DatabasePullInstallsNewerRemoteSnapshotAndBacksUpChangedLocalDatabase()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            var settings = CreateSettings(root);
+            string localPath = Path.Combine(root, "localhistory.db");
+            string remoteSnapshotPath = Path.Combine(root, "remote-source.db");
+            CreateSqliteDatabase(localPath, "local value not in remote");
+            CreateSqliteDatabase(remoteSnapshotPath, "newer remote value");
+            await File.WriteAllTextAsync(Path.Combine(root, "sync-state.json"),
+                """{"schema":1,"deviceId":"windows@device","files":{},"dbSnapshotNumber":1,"dbSha1":"old-baseline-hash"}""");
+
+            var remote = new FakeRemoteStore("/my-files/app");
+            remote.SeedBytes("/my-files/app/db", "db-000002-kubuntu.db", await File.ReadAllBytesAsync(remoteSnapshotPath));
+
+            ProtonFileSyncResult result = await new ProtonDatabaseSyncService(settings, remote, localPath).PullAsync(_ => { });
+
+            Assert.Equal(ProtonFileSyncStatus.Ok, result.Status);
+            Assert.Equal("newer remote value", ReadSqliteValue(localPath));
+            string[] backups = Directory.GetFiles(Path.Combine(root, "backups", "proton-sync", "database"), "*.db");
+            Assert.Single(backups);
+            Assert.Equal("local value not in remote", ReadSqliteValue(backups[0]));
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
     private static void CreateSqliteDatabase(string path, string value)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());

@@ -146,16 +146,12 @@ public sealed class ProtonDatabaseSyncService
         if (manifest.DbSnapshotNumber is int known && highest < known)
             return Conflict($"Remote database snapshot {highest} is older than the locally recorded snapshot {known}; refusing rollback.");
 
-        if (manifest.DbSnapshotNumber is not null)
-        {
-            if (!File.Exists(_databasePath))
-                return Conflict("The local database recorded in sync state is missing; refusing to replace it automatically.");
-            string currentSnapshot = Path.Combine(workRoot, "current-local.db");
-            await CreateSnapshotAsync(_databasePath, currentSnapshot, cancellationToken);
-            string currentSha1 = await HashFileAsync(currentSnapshot, cancellationToken);
-            if (!string.Equals(currentSha1, manifest.DbSha1, StringComparison.OrdinalIgnoreCase))
-                return Conflict("The local database changed since its last successful sync. The remote snapshot was not installed.");
-        }
+        // The numbered remote snapshot is the handoff source of truth when it is newer.
+        // Do not reject it based on a byte-for-byte VACUUM hash comparison: VACUUM INTO
+        // can produce different bytes for logically unchanged SQLite databases. The
+        // existing local database is preserved as a backup immediately before install.
+        if (manifest.DbSnapshotNumber is not null && !File.Exists(_databasePath))
+            log("The local database recorded in sync state is missing; installing the newer remote snapshot.\n");
 
         RemoteFileEntry remote = numbered.Single(item => item.Number == highest).Entry;
         if (remote.Size is null || string.IsNullOrWhiteSpace(remote.Sha1))

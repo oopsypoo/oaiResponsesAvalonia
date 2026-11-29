@@ -23,6 +23,11 @@ namespace oaiResponsesAvalonia.Views
             DataContext = settings;
         }
 
+        private async void OpenProtonSync_Click(object? sender, RoutedEventArgs e)
+        {
+            await new ProtonSyncWindow(Settings).ShowDialog(this);
+        }
+
         private async void BrowseAppRoot_Click(object sender, RoutedEventArgs e)
         {
             var selectedPath = await _dialogs.PickFolderAsync(this, "Select Application Root Directory", AppRootTextBox.Text);

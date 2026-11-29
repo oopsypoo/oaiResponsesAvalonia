@@ -31,6 +31,7 @@
         <TextBox x:Name="FilesTextBox" Width="300" Text="{Binding FilesFolder}" VerticalAlignment="Center"/>
         <Button Content="Browse" Width="80" Margin="10,0,0,0" Click="BrowseFiles_Click" VerticalAlignment="Center"/>
       </StackPanel>
+        <Button Content="Proton Sync..." HorizontalAlignment="Left" Margin="0,12,0,0" Click="OpenProtonSync_Click" ToolTip.Tip="Configure Proton Drive authentication and synchronization."/>
       </StackPanel>
     </ScrollViewer>
     <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">

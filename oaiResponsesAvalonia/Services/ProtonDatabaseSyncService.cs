@@ -2,6 +2,8 @@ using Microsoft.Data.Sqlite;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Buffers.Binary;
+using System.Text;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -102,8 +104,53 @@ public sealed class ProtonDatabaseSyncService
         string snapshotPath = Path.Combine(workRoot, "local-snapshot.db");
         await CreateSnapshotAsync(_databasePath, snapshotPath, cancellationToken);
         string snapshotSha1 = await HashFileAsync(snapshotPath, cancellationToken);
-        if (string.Equals(snapshotSha1, manifest.DbSha1, StringComparison.OrdinalIgnoreCase))
+        string logicalHash = await ComputeLogicalDatabaseHashAsync(snapshotPath, cancellationToken);
+
+        if (manifest.DbSnapshotNumber == highest && highest > 0)
+        {
+            if (string.Equals(logicalHash, manifest.DbLogicalHash, StringComparison.OrdinalIgnoreCase))
+                return Ok("Local database contents are unchanged; no snapshot was uploaded.");
+
+            if (string.IsNullOrWhiteSpace(manifest.DbLogicalHash) && numbered.Single(item => item.Number == highest).Entry is { } baseline)
+            {
+                // Older sync-state files only saved the file SHA-1. SQLite may rewrite
+                // physical pages during open/backup/VACUUM without changing database
+                // contents, so compare a logical fingerprint to the remote baseline once.
+                if (string.Equals(snapshotSha1, manifest.DbSha1, StringComparison.OrdinalIgnoreCase))
+                {
+                    manifest.DbLogicalHash = logicalHash;
+                    await manifest.SaveAsync(manifestPath);
+                    return Ok("Local database is unchanged; its logical baseline was initialized.");
+                }
+
+                string baselineDirectory = Path.Combine(workRoot, "baseline");
+                Directory.CreateDirectory(baselineDirectory);
+                if (baseline.Size is null || string.IsNullOrWhiteSpace(baseline.Sha1))
+                    return Failed("The remote baseline snapshot is missing size or SHA-1 metadata.");
+                ProtonCommandResult baselineDownload = await _remote.DownloadAsync([baseline.RemotePath], baselineDirectory, log, cancellationToken);
+                EnsureCommandSuccess(baselineDownload);
+                string baselinePath = Path.Combine(baselineDirectory, Path.GetFileName(baseline.RemotePath));
+                if (!File.Exists(baselinePath))
+                    baselinePath = Directory.GetFiles(baselineDirectory, "*", SearchOption.AllDirectories).SingleOrDefault()
+                        ?? throw new FileNotFoundException("The remote baseline snapshot was not found in its temporary folder.");
+                if (new FileInfo(baselinePath).Length != baseline.Size.Value ||
+                    !string.Equals(await HashFileAsync(baselinePath, cancellationToken), baseline.Sha1, StringComparison.OrdinalIgnoreCase))
+                    return Failed("The downloaded remote baseline snapshot failed size or SHA-1 verification.");
+
+                string remoteLogicalHash = await ComputeLogicalDatabaseHashAsync(baselinePath, cancellationToken);
+                if (string.Equals(logicalHash, remoteLogicalHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    manifest.DbLogicalHash = logicalHash;
+                    manifest.DbSha1 = baseline.Sha1;
+                    await manifest.SaveAsync(manifestPath);
+                    return Ok("Local database contents match the remote snapshot; no new snapshot was uploaded.");
+                }
+            }
+        }
+        else if (string.Equals(snapshotSha1, manifest.DbSha1, StringComparison.OrdinalIgnoreCase))
+        {
             return Ok("Local database is unchanged; no snapshot was uploaded.");
+        }
 
         int nextNumber = checked(highest + 1);
         string device = SanitizeDeviceId(manifest.DeviceId);
@@ -125,6 +172,7 @@ public sealed class ProtonDatabaseSyncService
 
         manifest.DbSnapshotNumber = nextNumber;
         manifest.DbSha1 = snapshotSha1;
+        manifest.DbLogicalHash = logicalHash;
         await manifest.SaveAsync(manifestPath);
         log($"Uploaded and verified database snapshot {Path.GetFileName(uploadPath)}.{Environment.NewLine}");
         return Ok($"Database snapshot {nextNumber} uploaded and verified.");
@@ -170,6 +218,7 @@ public sealed class ProtonDatabaseSyncService
         string downloadedSha1 = await HashFileAsync(downloadedPath, cancellationToken);
         if (downloadedInfo.Length != remote.Size.Value || !string.Equals(downloadedSha1, remote.Sha1, StringComparison.OrdinalIgnoreCase))
             return Failed("The downloaded database snapshot failed size or SHA-1 verification; the current database was not changed.");
+        string downloadedLogicalHash = await ComputeLogicalDatabaseHashAsync(downloadedPath, cancellationToken);
 
         string? databaseDirectory = Path.GetDirectoryName(_databasePath);
         if (string.IsNullOrWhiteSpace(databaseDirectory))
@@ -220,23 +269,133 @@ public sealed class ProtonDatabaseSyncService
 
         manifest.DbSnapshotNumber = highest;
         manifest.DbSha1 = downloadedSha1;
+        manifest.DbLogicalHash = downloadedLogicalHash;
         await manifest.SaveAsync(manifestPath);
         log($"Installed and verified remote database snapshot {Path.GetFileName(remote.RemotePath)}.{Environment.NewLine}");
         return Ok($"Database snapshot {highest} pulled and installed. Restart the application to ensure all database users reopen the new file.");
     }
 
-    private static async Task CreateSnapshotAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken)
+    private static Task CreateSnapshotAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (File.Exists(destinationPath)) File.Delete(destinationPath);
-        string escapedDestination = destinationPath.Replace("'", "''", StringComparison.Ordinal);
-        var connectionString = new SqliteConnectionStringBuilder { DataSource = sourcePath, Mode = SqliteOpenMode.ReadOnly };
-        await using var connection = new SqliteConnection(connectionString.ToString());
-        await connection.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"VACUUM INTO '{escapedDestination}';";
-        await command.ExecuteNonQueryAsync(cancellationToken);
+
+        // Use SQLite's backup API rather than VACUUM INTO. VACUUM rewrites the database
+        // pages, so its output hash can change even when the logical database did not.
+        // BackupDatabase copies a consistent SQLite snapshot without vacuuming/repacking it,
+        // allowing an unchanged pulled database to retain its remote snapshot hash.
+        var sourceConnectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = sourcePath,
+            Mode = SqliteOpenMode.ReadWrite,
+            Pooling = false
+        };
+        var destinationConnectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = destinationPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false
+        };
+        using var source = new SqliteConnection(sourceConnectionString.ToString());
+        using var destination = new SqliteConnection(destinationConnectionString.ToString());
+        source.Open();
+        destination.Open();
+        source.BackupDatabase(destination);
+        destination.Close();
+
         if (!File.Exists(destinationPath))
             throw new IOException("SQLite did not create the requested database snapshot.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task<string> ComputeLogicalDatabaseHashAsync(string path, CancellationToken cancellationToken)
+    {
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        };
+        await using var connection = new SqliteConnection(connectionString.ToString());
+        await connection.OpenAsync(cancellationToken);
+
+        using IncrementalHash databaseHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var tables = new List<(string Name, string Sql)>();
+        await using (var schemaCommand = connection.CreateCommand())
+        {
+            schemaCommand.CommandText = "SELECT type, name, tbl_name, COALESCE(sql, '') FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name, tbl_name;";
+            await using SqliteDataReader reader = await schemaCommand.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                string type = reader.GetString(0);
+                string name = reader.GetString(1);
+                string tableName = reader.GetString(2);
+                string sql = reader.GetString(3);
+                AppendHashField(databaseHash, type);
+                AppendHashField(databaseHash, name);
+                AppendHashField(databaseHash, tableName);
+                AppendHashField(databaseHash, sql);
+                if (type == "table") tables.Add((name, sql));
+            }
+        }
+
+        foreach ((string tableName, _) in tables.OrderBy(item => item.Name, StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string quotedTable = "\"" + tableName.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+            await using var tableCommand = connection.CreateCommand();
+            tableCommand.CommandText = $"SELECT * FROM {quotedTable};";
+            await using SqliteDataReader reader = await tableCommand.ExecuteReaderAsync(cancellationToken);
+            var rowHashes = new List<string>();
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                using IncrementalHash rowHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                for (int column = 0; column < reader.FieldCount; column++)
+                {
+                    object value = reader.GetValue(column);
+                    switch (value)
+                    {
+                        case DBNull:
+                            AppendHashField(rowHash, "null", ReadOnlySpan<byte>.Empty);
+                            break;
+                        case byte[] bytes:
+                            AppendHashField(rowHash, "blob", bytes);
+                            break;
+                        case string text:
+                            AppendHashField(rowHash, "text", Encoding.UTF8.GetBytes(text));
+                            break;
+                        case double number:
+                            AppendHashField(rowHash, "real", Encoding.UTF8.GetBytes(number.ToString("R", CultureInfo.InvariantCulture)));
+                            break;
+                        default:
+                            AppendHashField(rowHash, "integer", Encoding.UTF8.GetBytes(Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)));
+                            break;
+                    }
+                }
+                rowHashes.Add(Convert.ToHexString(rowHash.GetHashAndReset()));
+            }
+            rowHashes.Sort(StringComparer.Ordinal);
+            AppendHashField(databaseHash, tableName);
+            foreach (string rowHash in rowHashes) AppendHashField(databaseHash, rowHash);
+            AppendHashField(databaseHash, rowHashes.Count.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return Convert.ToHexString(databaseHash.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    private static void AppendHashField(IncrementalHash hash, string value) =>
+        AppendHashField(hash, "text", Encoding.UTF8.GetBytes(value));
+
+    private static void AppendHashField(IncrementalHash hash, string type, ReadOnlySpan<byte> value)
+    {
+        byte[] typeBytes = Encoding.UTF8.GetBytes(type);
+        Span<byte> length = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(length, typeBytes.Length);
+        hash.AppendData(length);
+        hash.AppendData(typeBytes);
+        BinaryPrimitives.WriteInt32LittleEndian(length, value.Length);
+        hash.AppendData(length);
+        hash.AppendData(value);
     }
 
     private static async Task<string> HashFileAsync(string path, CancellationToken cancellationToken)

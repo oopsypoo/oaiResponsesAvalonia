@@ -6,14 +6,13 @@ This file tracks planned and unfinished work. Completed, notable changes belong 
 
 * \[ ] Grow the application into a general-purpose development tool that helps users start, create, and build projects, while retaining the Responses API experience.
 * \[ ] Keep the application cross-platform with Avalonia; regularly verify the supported workflows on Ubuntu 26.04.1 LTS and Windows 11.
-* \[ ] Add synchronization of data over devices. Use a cloud-service of choice
+* \[x] Add synchronization of data over devices. Use a cloud-service of choice. Using proton-cli, push/pull workflow at startup/close
 
 ## Responses API
 
 * \[ ] Review API requests, responses, and supported features against current official Responses API information; update the application and tests where needed.
 * \[ ] Make API compatibility easier to maintain by keeping API behavior clear, testable, and separate from presentation code.
 * \[ ] Low priority: Refactor the Responses model selector to use a typed `ItemsSource` instead of adding `ComboBoxItem` instances in code, improving IntelliSense type inference and addressing the `MC3101` warning.
-* \[ ] Remove OpenAIs web-tool and make a local tool/function (save some tokens I'm guessing)
 
 ## Terminal and developer tools
 

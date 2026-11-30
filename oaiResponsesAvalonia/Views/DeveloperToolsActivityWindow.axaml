@@ -4,7 +4,7 @@
         xmlns:data="using:oaiResponsesAvalonia.Data"
         x:DataType="x:Object"
         x:CompileBindings="True"
-        Title="Developer Tools Activity"
+        Title="Activity"
         Width="680"
         Height="480"
         MinWidth="420"

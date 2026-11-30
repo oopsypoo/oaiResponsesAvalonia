@@ -55,7 +55,10 @@ namespace oaiResponsesAvalonia
         // Updated to accept the DB-rehydrated history
         // Responses.cs
 
-        public async Task<ResponsesResult> GetChatCompletionAsync(List<object> openAIContext, IProgress<string>? progress = null)
+        public async Task<ResponsesResult> GetChatCompletionAsync(
+            List<object> openAIContext,
+            IProgress<string>? progress = null,
+            Func<string, string, string, string, string, Task>? onToolCallActivityAsync = null)
         {
             // 1. Build the request object using our new overload
             progress?.Report("Building request");
@@ -90,6 +93,7 @@ namespace oaiResponsesAvalonia
 
             // 3. Deserialize the raw response
             var apiResponse = JsonSerializer.Deserialize<ResponsesResponse>(responseString, options);
+            await ReportHostedToolActivitiesAsync(apiResponse, onToolCallActivityAsync);
 
             if (!string.IsNullOrEmpty(apiResponse?.Id))
             {
@@ -744,7 +748,7 @@ namespace oaiResponsesAvalonia
             if (!developerToolsActive && mcp == null && !customSearchActive)
             {
                 progress?.Report("Sending request to OpenAI...");
-                return await GetChatCompletionAsync(openAIContext, progress);
+                return await GetChatCompletionAsync(openAIContext, progress, onToolCallActivityAsync);
             }
 
             try
@@ -826,6 +830,43 @@ namespace oaiResponsesAvalonia
                 if (!string.IsNullOrEmpty(apiResponse.Id))
                 {
                     LastResponseId = apiResponse.Id; // informational only; never sent back as previous_response_id
+                }
+
+                foreach (var outputItem in apiResponse.Output ?? new List<OutputItem>())
+                {
+                    string? type = outputItem.Type;
+                    if (string.IsNullOrWhiteSpace(type) ||
+                        !type.EndsWith("_call", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(type, "function_call", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string callId = outputItem.CallId ?? outputItem.Id ?? $"{apiResponse.Id}:{Guid.NewGuid():N}";
+                    string activityStatus = string.IsNullOrWhiteSpace(outputItem.Status)
+                        ? "Completed"
+                        : char.ToUpperInvariant(outputItem.Status[0]) + outputItem.Status[1..];
+                    string arguments = JsonSerializer.Serialize(new
+                    {
+                        type,
+                        id = outputItem.Id,
+                        query = outputItem.Query,
+                        status = outputItem.Status
+                    });
+                    string summary = string.Equals(type, "image_generation_call", StringComparison.OrdinalIgnoreCase)
+                        ? "Image generation completed."
+                        : string.Equals(type, "web_search_call", StringComparison.OrdinalIgnoreCase)
+                            ? "Web search completed."
+                            : $"{type} completed.";
+                    if (string.Equals(activityStatus, "Failed", StringComparison.OrdinalIgnoreCase))
+                        summary = $"{type} failed.";
+
+                    await ReportToolActivityAsync(
+                        callId,
+                        type,
+                        arguments,
+                        activityStatus,
+                        JsonSerializer.Serialize(new { summary }));
                 }
 
                 var functionCalls = ExtractFunctionCalls(apiResponse);
@@ -1368,6 +1409,20 @@ namespace oaiResponsesAvalonia
 
         private class OutputItem
         {
+            [JsonPropertyName("id")]
+            public string? Id { get; set; }
+
+            [JsonPropertyName("status")]
+            public string? Status { get; set; }
+
+            [JsonPropertyName("query")]
+            public string? Query { get; set; }
+            /*
+
+            
+        {
+            [JsonPropertyName("type")]
+            */
             [JsonPropertyName("type")]
             public string? Type { get; set; }
 
@@ -1447,6 +1502,51 @@ namespace oaiResponsesAvalonia
 
             return result;
         }
+        private static async Task ReportHostedToolActivitiesAsync(
+            ResponsesResponse? response,
+            Func<string, string, string, string, string, Task>? onToolCallActivityAsync)
+        {
+            if (response?.Output == null || onToolCallActivityAsync == null)
+                return;
+
+            foreach (var outputItem in response.Output)
+            {
+                string? type = outputItem.Type;
+                if (string.IsNullOrWhiteSpace(type) ||
+                    !type.EndsWith("_call", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(type, "function_call", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string callId = outputItem.CallId ?? outputItem.Id ?? $"{response.Id}:{Guid.NewGuid():N}";
+                string status = string.IsNullOrWhiteSpace(outputItem.Status)
+                    ? "Completed"
+                    : char.ToUpperInvariant(outputItem.Status[0]) + outputItem.Status[1..];
+                string arguments = JsonSerializer.Serialize(new
+                {
+                    type,
+                    id = outputItem.Id,
+                    query = outputItem.Query,
+                    status = outputItem.Status
+                });
+                string summary = string.Equals(type, "image_generation_call", StringComparison.OrdinalIgnoreCase)
+                    ? "Image generation completed."
+                    : string.Equals(type, "web_search_call", StringComparison.OrdinalIgnoreCase)
+                        ? "Web search completed."
+                        : $"{type} completed.";
+                if (string.Equals(status, "Failed", StringComparison.OrdinalIgnoreCase))
+                    summary = $"{type} failed.";
+
+                await onToolCallActivityAsync(
+                    callId,
+                    type,
+                    arguments,
+                    status,
+                    JsonSerializer.Serialize(new { summary }));
+            }
+        }
+
         private ResponsesResult ParseResponseRich(ResponsesResponse? result)
         {
             var sb = new StringBuilder();

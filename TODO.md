@@ -25,16 +25,16 @@ This file tracks planned and unfinished work. Completed, notable changes belong 
 * \[ ] Make common development operations easier to discover, follow, and diagnose, including clear output and handling of long-running tasks.
 * \[ ] Use current API and tool information from MCP servers where appropriate; make its source and freshness visible, and handle unavailable or changed information safely.
 * \[ ] Define the intended behavior and access boundaries for the Developer Tools **Scope** options (**Current repository**, **Workspace**, **Custom**), then re-enable the hidden Scope control. Confirm that each option applies the expected boundaries.
-* \[ ] Evaluate creating animated image formats (for example, GIF or animated WebP) from multiple still images, including frame timing and format behavior.
-* \[ ] Open activity window should not be hidden behind the "Developers Tools". It should show all activity for all/everything.
+* \[x] Evaluate creating animated image formats (for example, GIF or animated WebP) from multiple still images, including frame timing and format behavior.
+* \[x] Open activity window should not be hidden behind the "Developers Tools". It should show all activity for all/everything.
 
 ## Images and gallery
 
-* [ ] Low priority: Design and implement image export/file-management actions for one or more files from the image-path gallery. Decide whether this should be a dedicated export workflow or copy/move actions; clarify whether edited images saved in the user's filepath are treated differently from other gallery files. Allow moving a file only when it is bound by the user-context; otherwise offer copy without moving the source.
-* [ ] Add font-support => add text on images
-* [ ] Select parts of an image using different shapes, and freehand =>filters only apply to selected. Also => cut, delete, move area..?
-* [ ] add zoom; in, out, fit, 100% (like other previews)
-* [ ] Move/delete/cut/paste images in preview-gallery (local)
+* \[ ] Low priority: Design and implement image export/file-management actions for one or more files from the image-path gallery. Decide whether this should be a dedicated export workflow or copy/move actions; clarify whether edited images saved in the user's filepath are treated differently from other gallery files. Allow moving a file only when it is bound by the user-context; otherwise offer copy without moving the source.
+* \[ ] Add font-support => add text on images
+* \[ ] Select parts of an image using different shapes, and freehand =>filters only apply to selected. Also => cut, delete, move area..?
+* \[ ] add zoom; in, out, fit, 100% (like other previews)
+* \[ ] Move/delete/cut/paste images in preview-gallery (local)
 
 ## Release and documentation
 
@@ -42,5 +42,7 @@ This file tracks planned and unfinished work. Completed, notable changes belong 
 * \[ ] Keep the README focused on the application and its current capabilities; record major changes in the changelog.
 
 ## Proton sync
-* \[x] Windows 11: proton sync does not open a browser-window for authentication 
+
+* \[x] Windows 11: proton sync does not open a browser-window for authentication
 * \[x] Authentication: output does not show authentication link
+

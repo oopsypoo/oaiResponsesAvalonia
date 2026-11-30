@@ -4,7 +4,7 @@
         x:DataType="x:Object"
         x:CompileBindings="True"
         Title="Proton Sync"
-        Width="780"
+        Width="900"
         Height="650"
         MinWidth="580"
         MinHeight="480"
@@ -53,7 +53,7 @@
 
         <TextBlock Grid.Row="4" x:Name="StatusText" VerticalAlignment="Center" Text="Credentials are handled by proton-drive; this app does not save them." TextWrapping="Wrap" />
 
-        <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+        <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
             <Button x:Name="LoginButton" Content="Log in" Click="LoginButton_Click" />
             <Button Grid.Column="1" x:Name="LogoutButton" Content="Log out" Click="LogoutButton_Click" />
             <Button Grid.Column="2" x:Name="PullFilesButton" Content="Pull files" Click="PullFilesButton_Click" />
@@ -61,7 +61,8 @@
             <Button Grid.Column="4" x:Name="PullDatabaseButton" Content="Pull + DB" Click="PullDatabaseButton_Click" />
             <Button Grid.Column="5" x:Name="PushDatabaseButton" Content="Push + DB" Click="PushDatabaseButton_Click" />
             <Button Grid.Column="6" Content="Save settings" Click="SaveButton_Click" />
-            <Button Grid.Column="7" Content="Close" Click="CloseButton_Click" />
+            <Button Grid.Column="7" x:Name="ManageSnapshotsButton" Content="Manage snapshots…" Click="ManageSnapshotsButton_Click" />
+            <Button Grid.Column="8" Content="Close" Click="CloseButton_Click" />
         </Grid>
     </Grid>
 </Window>

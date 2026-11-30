@@ -220,6 +220,16 @@ public partial class ProtonSyncWindow : Window
         PushFilesButton.IsEnabled = enabled;
         PullDatabaseButton.IsEnabled = enabled;
         PushDatabaseButton.IsEnabled = enabled;
+        ManageSnapshotsButton.IsEnabled = enabled;
+    }
+
+    private async void ManageSnapshotsButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_commandRunning || !SaveSettingsFromUi())
+            return;
+
+        var window = new ProtonSnapshotManagerWindow(_settings);
+        await window.ShowDialog(this);
     }
 
     private void CloseButton_Click(object? sender, RoutedEventArgs e) => Close();

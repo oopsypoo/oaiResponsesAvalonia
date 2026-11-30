@@ -1,0 +1,59 @@
+<Window x:Class="oaiResponsesAvalonia.Views.ProtonSnapshotManagerWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Manage Proton Sync snapshots and backups"
+        Width="850"
+        Height="620"
+        MinWidth="640"
+        MinHeight="440"
+        WindowStartupLocation="CenterOwner">
+    <Grid RowDefinitions="*,Auto" Margin="18" RowSpacing="12">
+        <TabControl Grid.Row="0">
+            <TabItem Header="Remote snapshots">
+                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Margin="8">
+                    <TextBlock Text="Database snapshots in the configured Proton Drive /db folder. The CLI provides modification time, not creation time."
+                               TextWrapping="Wrap" />
+                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,150,90" ColumnSpacing="12" Margin="4,0">
+                        <TextBlock Text="Select" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="Snapshot / device" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="2" Text="Modified (UTC)" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="3" Text="Size" FontWeight="SemiBold" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="RemoteSnapshotsPanel" Spacing="4" />
+                    </ScrollViewer>
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock x:Name="RemoteFolderText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="1" Content="Refresh" Click="RefreshRemoteButton_Click" />
+                        <Button Grid.Column="2" Content="Move selected to Proton Drive trash" Click="DeleteRemoteButton_Click" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Local backups">
+                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Margin="8">
+                    <TextBlock Text="Proton Sync database backups are permanently deleted from this machine."
+                               TextWrapping="Wrap" />
+                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,150,90" ColumnSpacing="12" Margin="4,0">
+                        <TextBlock Text="Select" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="Backup file" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="2" Text="Created (UTC)" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="3" Text="Size" FontWeight="SemiBold" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="LocalBackupsPanel" Spacing="4" />
+                    </ScrollViewer>
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock x:Name="LocalFolderText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="1" Content="Refresh" Click="RefreshLocalButton_Click" />
+                        <Button Grid.Column="2" Content="Open folder" Click="OpenFolderButton_Click" />
+                        <Button Grid.Column="3" Content="Permanently delete selected" Click="DeleteLocalButton_Click" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Loading snapshots and backups…" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Content="Close" IsCancel="True" Click="CloseButton_Click" />
+        </Grid>
+    </Grid>
+</Window>

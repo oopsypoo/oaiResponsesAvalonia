@@ -50,6 +50,27 @@
                     </Grid>
                 </Grid>
             </TabItem>
+            <TabItem Header="Preserved files">
+                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Margin="8">
+                    <TextBlock Text="Files kept locally when Proton Sync detects a remote deletion and preserves an unchanged local copy. Subfolders mirror their original paths. Deleting here permanently removes the selected files."
+                               TextWrapping="Wrap" />
+                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,150,90" ColumnSpacing="12" Margin="4,0">
+                        <TextBlock Text="Select" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="Backup file (relative path)" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="2" Text="Modified (UTC)" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="3" Text="Size" FontWeight="SemiBold" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="UserBackupsPanel" Spacing="4" />
+                    </ScrollViewer>
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock x:Name="UserFolderText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="1" Content="Refresh" Click="RefreshUserButton_Click" />
+                        <Button Grid.Column="2" Content="Open folder" Click="OpenUserFolderButton_Click" />
+                        <Button Grid.Column="3" Content="Permanently delete selected" Click="DeleteUserButton_Click" />
+                    </Grid>
+                </Grid>
+            </TabItem>
         </TabControl>
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Loading snapshots and backups…" TextWrapping="Wrap" />

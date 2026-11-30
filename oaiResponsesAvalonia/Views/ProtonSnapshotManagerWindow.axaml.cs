@@ -21,9 +21,11 @@ public partial class ProtonSnapshotManagerWindow : Window
     private static readonly Regex BackupTimestamp = new(@"^localhistory-(\d{8}-\d{9})-", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private readonly AppSettings _settings;
     private readonly string _localBackupFolder;
+    private readonly string _userBackupFolder;
     private readonly string _remoteDatabaseFolder;
     private readonly List<(CheckBox CheckBox, RemoteFileEntry Entry, int Number, string Device)> _remoteRows = [];
     private readonly List<(CheckBox CheckBox, FileInfo File)> _localRows = [];
+    private readonly List<(CheckBox CheckBox, FileInfo File)> _userRows = [];
     private bool _loadingRemote;
 
     public ProtonSnapshotManagerWindow() : this(AppSettings.LoadSettings())
@@ -35,12 +37,15 @@ public partial class ProtonSnapshotManagerWindow : Window
         InitializeComponent();
         _settings = settings;
         _localBackupFolder = Path.Combine(Path.GetFullPath(settings.AppRoot), "backups", "proton-sync", "database");
+        _userBackupFolder = Path.Combine(Path.GetFullPath(settings.AppRoot), "backups", "proton-sync", "user");
         _remoteDatabaseFolder = settings.ProtonDriveRemoteRoot.TrimEnd('/') + "/db";
         RemoteFolderText.Text = $"Remote folder: {_remoteDatabaseFolder}";
         LocalFolderText.Text = $"Local folder: {_localBackupFolder}";
+        UserFolderText.Text = $"Backup folder: {_userBackupFolder}";
         Opened += async (_, _) =>
         {
             RefreshLocalBackups();
+            RefreshUserBackups();
             await RefreshRemoteSnapshotsAsync();
         };
     }
@@ -184,6 +189,110 @@ public partial class ProtonSnapshotManagerWindow : Window
         _localRows.Add((checkBox, file));
     }
 
+    private void RefreshUserButton_Click(object? sender, RoutedEventArgs e) => RefreshUserBackups();
+
+    private void RefreshUserBackups()
+    {
+        UserBackupsPanel.Children.Clear();
+        _userRows.Clear();
+        try
+        {
+            if (!Directory.Exists(_userBackupFolder))
+            {
+                UserBackupsPanel.Children.Add(CreateEmptyMessage("No preserved user files were found in this backup folder."));
+                StatusText.Text = "No preserved user files were found.";
+                return;
+            }
+
+            FileInfo[] files = new DirectoryInfo(_userBackupFolder)
+                .GetFiles("*", SearchOption.AllDirectories)
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .ThenBy(file => file.FullName, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            foreach (FileInfo file in files)
+                AddUserBackupRow(file);
+
+            if (files.Length == 0)
+                UserBackupsPanel.Children.Add(CreateEmptyMessage("No preserved user files were found in this backup folder."));
+            StatusText.Text = $"Found {files.Length} preserved user file(s).";
+        }
+        catch (Exception ex)
+        {
+            UserBackupsPanel.Children.Add(CreateEmptyMessage($"Could not read the preserved-files backup folder: {ex.Message}"));
+            StatusText.Text = "Preserved user-file listing failed.";
+        }
+    }
+
+    private void AddUserBackupRow(FileInfo file)
+    {
+        var checkBox = new CheckBox { VerticalAlignment = VerticalAlignment.Center };
+        var grid = CreateRowGrid();
+        grid.Children.Add(checkBox);
+
+        string relativePath = Path.GetRelativePath(_userBackupFolder, file.FullName);
+        var name = new TextBlock { Text = relativePath, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(name, 1);
+        grid.Children.Add(name);
+
+        var modified = new TextBlock
+        {
+            Text = file.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(modified, 2);
+        grid.Children.Add(modified);
+
+        var size = new TextBlock { Text = FormatSize(file.Length), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(size, 3);
+        grid.Children.Add(size);
+
+        UserBackupsPanel.Children.Add(grid);
+        _userRows.Add((checkBox, file));
+    }
+
+    private async void DeleteUserButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var selected = _userRows.Where(row => row.CheckBox.IsChecked == true).ToArray();
+        if (selected.Length == 0)
+        {
+            StatusText.Text = "Select at least one preserved user file first.";
+            return;
+        }
+
+        string names = string.Join(Environment.NewLine, selected.Take(12)
+            .Select(row => Path.GetRelativePath(_userBackupFolder, row.File.FullName)));
+        if (selected.Length > 12)
+            names += $"{Environment.NewLine}…and {selected.Length - 12} more";
+        var dialog = new PromptDialogWindow("Permanently delete preserved files?",
+            $"This permanently deletes the selected files from this machine and cannot be undone.\n\n{names}",
+            DialogSeverity.Warning, showConfirmationButtons: true);
+        if (!await dialog.ShowDialog<bool>(this))
+            return;
+
+        int deleted = 0;
+        try
+        {
+            foreach (var row in selected)
+            {
+                row.File.Refresh();
+                if (row.File.Exists)
+                {
+                    row.File.Delete();
+                    deleted++;
+                }
+            }
+            StatusText.Text = $"Permanently deleted {deleted} preserved user file(s).";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Some preserved files may have been deleted ({deleted}); deletion stopped: {ex.Message}";
+        }
+        RefreshUserBackups();
+    }
+
+    private void OpenUserFolderButton_Click(object? sender, RoutedEventArgs e) => OpenFolder(_userBackupFolder);
+
     private async void DeleteRemoteButton_Click(object? sender, RoutedEventArgs e)
     {
         var selected = _remoteRows.Where(row => row.CheckBox.IsChecked == true).ToArray();
@@ -267,19 +376,21 @@ public partial class ProtonSnapshotManagerWindow : Window
         RefreshLocalBackups();
     }
 
-    private void OpenFolderButton_Click(object? sender, RoutedEventArgs e)
+    private void OpenFolderButton_Click(object? sender, RoutedEventArgs e) => OpenFolder(_localBackupFolder);
+
+    private void OpenFolder(string folder)
     {
         try
         {
-            Directory.CreateDirectory(_localBackupFolder);
+            Directory.CreateDirectory(folder);
             string command = OperatingSystem.IsWindows() ? "explorer" : OperatingSystem.IsMacOS() ? "open" : "xdg-open";
             var startInfo = new ProcessStartInfo(command) { UseShellExecute = false };
-            startInfo.ArgumentList.Add(_localBackupFolder);
+            startInfo.ArgumentList.Add(folder);
             Process.Start(startInfo);
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Could not open the local backup folder: {ex.Message}";
+            StatusText.Text = $"Could not open the backup folder: {ex.Message}";
         }
     }
 

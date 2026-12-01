@@ -148,6 +148,19 @@ namespace oaiResponsesAvalonia.Services
                 .ToList();
         }
 
+        /// <summary>Builds a one-message API context without opening a database context.</summary>
+        public object BuildStandaloneApiMessage(string content, IEnumerable<MediaFile> mediaFiles)
+        {
+            var message = new ChatMessage
+            {
+                Role = "user",
+                Content = content ?? string.Empty,
+                MediaFiles = mediaFiles?.ToList() ?? new List<MediaFile>()
+            };
+
+            return BuildApiMessage(message);
+        }
+
         private object BuildApiMessage(ChatMessage message)
         {
             string role = (message.Role ?? string.Empty).ToLowerInvariant();

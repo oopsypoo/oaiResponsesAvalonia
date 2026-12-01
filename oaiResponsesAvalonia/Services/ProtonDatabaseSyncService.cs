@@ -39,6 +39,8 @@ public sealed class ProtonDatabaseSyncService
 
     private async Task<ProtonFileSyncResult> RunAsync(bool push, Action<string> log, CancellationToken cancellationToken)
     {
+        if (!RuntimeOptions.Current.DatabaseEnabled)
+            return new ProtonFileSyncResult(ProtonFileSyncStatus.Failed, "Database snapshot sync is disabled by the active runtime options.");
         if (!RuntimeOptions.Current.IsSyncEnabled(_settings))
             return new ProtonFileSyncResult(ProtonFileSyncStatus.Failed, "Proton Sync is disabled by settings or a command-line override.");
         if (!await SyncLock.WaitAsync(0, cancellationToken))

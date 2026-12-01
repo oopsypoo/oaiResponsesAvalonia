@@ -40,7 +40,12 @@ public partial class ProtonSyncWindow : Window
             userPath = $"(invalid Saved Images setting: {ex.Message})";
         }
 
-        DatabasePathText.Text = $"Database: {AppDbContext.DatabaseFilePath}";
+        DatabasePathText.Text = RuntimeOptions.Current.DatabaseEnabled
+            ? $"Database: {AppDbContext.DatabaseFilePath}"
+            : "Database snapshots are disabled by the active runtime options.";
+        PullDatabaseButton.IsEnabled = RuntimeOptions.Current.DatabaseEnabled;
+        PushDatabaseButton.IsEnabled = RuntimeOptions.Current.DatabaseEnabled;
+        ManageSnapshotsButton.IsEnabled = RuntimeOptions.Current.DatabaseEnabled;
         ImagesPathText.Text = $"Images area: {imagesPath}";
         FilesPathText.Text = $"Files area: {filesPath}";
         UserPathText.Text = $"User images area: {userPath}";
@@ -133,6 +138,15 @@ public partial class ProtonSyncWindow : Window
 
     private async Task RunDatabaseSyncAsync(bool push)
     {
+        if (!RuntimeOptions.Current.DatabaseEnabled)
+        {
+            StatusText.Text = "Database snapshot sync is disabled by the active runtime options.";
+            return;
+        }
+
+        // Runtime options may disable the local database even while file sync remains available.
+
+    {
         if (_commandRunning)
             return;
         if (RuntimeOptions.Current.NoSync || RuntimeOptions.Current.Offline)
@@ -185,6 +199,8 @@ public partial class ProtonSyncWindow : Window
         }
     }
 
+    }
+
     private async Task RunFileSyncAsync(bool push)
     {
         if (_commandRunning)
@@ -234,9 +250,9 @@ public partial class ProtonSyncWindow : Window
         LogoutButton.IsEnabled = enabled;
         PullFilesButton.IsEnabled = enabled;
         PushFilesButton.IsEnabled = enabled;
-        PullDatabaseButton.IsEnabled = enabled;
-        PushDatabaseButton.IsEnabled = enabled;
-        ManageSnapshotsButton.IsEnabled = enabled;
+        PullDatabaseButton.IsEnabled = enabled && RuntimeOptions.Current.DatabaseEnabled;
+        PushDatabaseButton.IsEnabled = enabled && RuntimeOptions.Current.DatabaseEnabled;
+        ManageSnapshotsButton.IsEnabled = enabled && RuntimeOptions.Current.DatabaseEnabled;
     }
 
     private async void ManageSnapshotsButton_Click(object? sender, RoutedEventArgs e)

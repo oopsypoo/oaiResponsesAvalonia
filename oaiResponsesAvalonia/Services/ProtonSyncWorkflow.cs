@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace oaiResponsesAvalonia.Services;
 
-/// <summary>Coordinates regular-file sync before the database snapshot operation.</summary>
+/// <summary>Coordinates regular-file sync and, when enabled, the database snapshot operation.</summary>
 public sealed class ProtonSyncWorkflow
 {
     private static readonly SemaphoreSlim WorkflowLock = new(1, 1);
@@ -41,7 +41,10 @@ public sealed class ProtonSyncWorkflow
         try
         {
             string direction = push ? "push" : "pull";
-            log($"Starting automatic Proton Drive {direction}: regular files first, database snapshot second.{Environment.NewLine}");
+            bool syncDatabase = RuntimeOptions.Current.DatabaseEnabled;
+            log(syncDatabase
+                ? $"Starting automatic Proton Drive {direction}: regular files first, database snapshot second.{Environment.NewLine}"
+                : $"Starting Proton Drive {direction}: regular files only; database access is disabled.{Environment.NewLine}");
 
             var fileSync = new ProtonFileSyncService(_settings, _remote);
             ProtonFileSyncResult files = push
@@ -53,6 +56,12 @@ public sealed class ProtonSyncWorkflow
             {
                 return new ProtonSyncWorkflowResult(files.Status,
                     $"Regular-file {direction} did not complete successfully; database sync was not attempted. {files.Summary}");
+            }
+
+            if (!syncDatabase)
+            {
+                return new ProtonSyncWorkflowResult(files.Status,
+                    $"Regular files {direction} completed. Database sync was skipped because database access is disabled.");
             }
 
             var databaseSync = new ProtonDatabaseSyncService(_settings, _remote, _databasePath);

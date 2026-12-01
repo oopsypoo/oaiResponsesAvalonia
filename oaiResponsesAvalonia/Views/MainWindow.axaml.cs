@@ -241,6 +241,8 @@ public partial class MainWindow : Window
             InitStatusAnimation();
             if (RuntimeOptions.Current.Offline)
                 _appStatus.Set("Offline mode: OpenAI requests, Proton Sync, and database access are disabled.");
+            else if (RuntimeOptions.Current.NoLogs)
+                _appStatus.Set("No-logs mode: requests are standalone; database history is disabled.");
             await InitResponsesControlsAsync();
             if (RuntimeOptions.Current.DatabaseEnabled)
                 await Task.Run(_mediaStorageService.MigrateLegacyMediaPaths);

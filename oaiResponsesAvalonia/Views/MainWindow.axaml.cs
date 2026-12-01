@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     private DeveloperToolsActivityWindow? _developerToolsActivityWindow;
     private CustomSearchResearchWindow? _customSearchResearchWindow;
     private TerminalWindow? _terminalWindow;
+    private DocsWindow? _docsWindow;
     private ImageGalleryWindow? _imageGalleryWindow;
     private bool _shutdownSyncRunning;
     private bool _allowCloseAfterProtonSync;
@@ -136,6 +137,22 @@ public partial class MainWindow : Window
             ApplyWebSearchSettingsToClient();
             ApplyResponsesStateToClient();
         }
+    }
+
+    private void OpenDocsWindow_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_docsWindow is null)
+        {
+            _docsWindow = new DocsWindow();
+            _docsWindow.Closed += (_, _) => _docsWindow = null;
+            _docsWindow.Show(this);
+            return;
+        }
+
+        if (!_docsWindow.IsVisible)
+            _docsWindow.Show(this);
+        else
+            _docsWindow.Activate();
     }
 
     private void OpenTerminalWindow_Click(object? sender, RoutedEventArgs e)

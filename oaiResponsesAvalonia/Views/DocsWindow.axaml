@@ -1,0 +1,67 @@
+<Window x:Class="oaiResponsesAvalonia.Views.DocsWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:DataType="x:Object"
+        x:CompileBindings="True"
+        Title="Documentation"
+        Width="1100"
+        Height="750"
+        MinWidth="700"
+        MinHeight="450"
+        WindowStartupLocation="CenterOwner">
+    <Grid ColumnDefinitions="260,4,*">
+        <Grid Grid.Column="0" RowDefinitions="Auto,*" MinWidth="180">
+            <TextBlock Grid.Row="0"
+                       Text="Documentation"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Margin="12,12,12,8" />
+            <ListBox Grid.Row="1"
+                     x:Name="DocsList"
+                     Margin="6,0,6,8"
+                     SelectionChanged="DocsList_SelectionChanged" />
+        </Grid>
+        <Border Grid.Column="1"
+                Width="1"
+                HorizontalAlignment="Center"
+                Background="#D0D0D0" />
+        <GridSplitter Grid.Column="1"
+                      Background="Transparent"
+                      ResizeDirection="Columns" />
+        <Grid Grid.Column="2" RowDefinitions="Auto,*">
+            <Button Grid.Row="0"
+                    x:Name="FindButton"
+                    Content="Find"
+                    HorizontalAlignment="Right"
+                    Margin="8"
+                    Click="OpenSearch_Click" />
+            <Border Grid.Row="0"
+                    x:Name="SearchBar"
+                    IsVisible="False"
+                    Padding="8"
+                    BorderBrush="#D0D0D0"
+                    BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBox x:Name="SearchBox"
+                             Width="260"
+                             PlaceholderText="Find in this document"
+                             TextChanged="SearchBox_TextChanged"
+                             KeyDown="SearchBox_KeyDown" />
+                    <Button Content="Previous" Click="PreviousMatch_Click" />
+                    <Button Content="Next" Click="NextMatch_Click" />
+                    <TextBlock x:Name="SearchStatus"
+                               MinWidth="76"
+                               VerticalAlignment="Center"
+                               Foreground="#57606A" />
+                    <Button Content="Close"
+                            ToolTip.Tip="Close search (Esc)"
+                            Click="CloseSearch_Click" />
+                </StackPanel>
+            </Border>
+            <NativeWebView Grid.Row="1"
+                           x:Name="DocsWebView"
+                           HorizontalAlignment="Stretch"
+                           VerticalAlignment="Stretch" />
+        </Grid>
+    </Grid>
+</Window>

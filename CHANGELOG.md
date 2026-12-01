@@ -6,6 +6,7 @@ Notable changes to the project are recorded here. Release version numbers have n
 
 ### Added
 
+* Documented the `--no-sync`, `--offline`, and `--no-logs` debug flags in [the debug flags guide](oaiResponsesAvalonia/docs/debug-flags.md).
 * Added a thorough guide to Proton Drive conversation-continuity sync workflows, limitations, conflicts, and recovery paths.
 * Added a Developer Tools function for running .NET project and solution tests with `dotnet test`.
 

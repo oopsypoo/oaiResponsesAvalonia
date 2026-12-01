@@ -34,6 +34,9 @@ namespace oaiResponsesAvalonia
         private const string ModelsEndpoint = "https://api.openai.com/v1/models";
         public static async Task<List<ModelData>> GetAvailableModelsAsync(string apiKey, string? endpoint = null)
         {
+            if (!RuntimeOptions.Current.OpenAiEnabled)
+                throw new InvalidOperationException("OpenAI API requests are disabled by the --offline runtime option.");
+
             string url = string.IsNullOrWhiteSpace(endpoint)
                 ? ModelsEndpoint
                 : endpoint;

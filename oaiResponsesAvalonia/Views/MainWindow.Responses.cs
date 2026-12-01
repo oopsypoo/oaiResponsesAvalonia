@@ -665,6 +665,12 @@ namespace oaiResponsesAvalonia.Views
 
         private async void btnResponsesSendRequestClick(object sender, RoutedEventArgs e)
         {
+            if (!RuntimeOptions.Current.OpenAiEnabled)
+            {
+                _appStatus.Set("OpenAI requests are disabled by the --offline runtime option.");
+                return;
+            }
+
             string userPrompt = ResponsesState.PromptText ?? string.Empty;
             bool hasAttachedFiles = PendingResponseAttachments.Count > 0;
 
@@ -682,6 +688,12 @@ namespace oaiResponsesAvalonia.Views
             {
                 try
                 {
+                    if (RuntimeOptions.Current.NoLogs)
+                    {
+                        await SendStandaloneResponseRequestAsync(userPrompt);
+                        return;
+                    }
+
                     string model = ResponsesState.SelectedModel;
                     string reasoning = ResponsesState.SelectedReasoning;
                     string imgSize = ResponsesState.ImageGenSizeForRequest;
@@ -810,6 +822,93 @@ namespace oaiResponsesAvalonia.Views
             }
         }
 
+
+        private async Task SendStandaloneResponseRequestAsync(string userPrompt)
+        {
+            string model = ResponsesState.SelectedModel;
+            string reasoning = ResponsesState.SelectedReasoning;
+            string imgSize = ResponsesState.ImageGenSizeForRequest;
+            string imgQual = ResponsesState.ImageGenQuality;
+            string searchSize = ResponsesState.SearchContextSize;
+            string toolsCsv = string.Join(",", _responsesClient.ActiveTools
+                .Where(tool => !string.IsNullOrWhiteSpace(tool))
+                .OrderBy(tool => tool, StringComparer.OrdinalIgnoreCase));
+
+            var mediaFiles = PendingResponseAttachments
+                .Select(attachment => new MediaFile(0, attachment.LocalPath, attachment.MediaType))
+                .ToList();
+            var userMessage = new ChatMessage
+            {
+                Role = "user",
+                Content = userPrompt,
+                ModelUsed = model,
+                ReasoningLevel = reasoning,
+                ActiveTools = toolsCsv,
+                ImageSize = imgSize,
+                ImageQuality = imgQual,
+                SearchContextSize = searchSize,
+                ImageToolSettingsJson = BuildImageToolSettingsJson(),
+                DeveloperToolSettingsJson = BuildDeveloperToolSettingsJson(),
+                MediaFiles = mediaFiles
+            };
+
+            ReplaceCurrentChatMessages(new[] { userMessage });
+            DeveloperToolActivities.Clear();
+            ClearDeveloperToolCallLogs();
+            _responsesClient.ClearConversation();
+
+            var context = new List<object>
+            {
+                _historyService.BuildStandaloneApiMessage(userPrompt, mediaFiles)
+            };
+            var progress = new Progress<string>(message => _appStatus.Set(message));
+            var result = await _responsesClient.GetChatCompletionWithLocalToolsAsync(
+                context,
+                BuildDeveloperToolsOptionsFromState(),
+                confirmLocalCallAsync: ConfirmDeveloperToolCallAsync,
+                onToolCallLoggedAsync: LogDeveloperToolCallAsync,
+                onToolCallActivityAsync: UpdateDeveloperToolActivityAsync,
+                onWorkspaceRootChangedAsync: UpdateDeveloperWorkspaceRootAsync,
+                progress: progress,
+                mcpServers: ResponsesState.UseMcp ? McpServerStore.Load() : null);
+
+            if (result is null)
+            {
+                _appStatus.Set("No response");
+                return;
+            }
+
+            var assistantMessage = new ChatMessage
+            {
+                Role = "assistant",
+                Content = result.AssistantText,
+                RawJson = result.RawJson,
+                ModelUsed = model,
+                ReasoningLevel = reasoning,
+                ActiveTools = toolsCsv,
+                ImageSize = imgSize,
+                ImageQuality = imgQual,
+                SearchContextSize = searchSize,
+                DeveloperToolSettingsJson = BuildDeveloperToolSettingsJson(),
+                ToolCallLogJson = BuildDeveloperToolCallLogJson()
+            };
+
+            if (result.ImagePayloads?.Count > 0)
+            {
+                _appStatus.Set($"Saving {result.ImagePayloads.Count} images...");
+                var paths = _mediaStorageService.SaveAssistantImages(result.ImagePayloads, result.ImageOutputFormat);
+                foreach (string path in paths)
+                    assistantMessage.MediaFiles.Add(new MediaFile(0, path, ImageInputHelper.GetMimeType(path)));
+            }
+
+            ReplaceCurrentChatMessages(new[] { userMessage, assistantMessage });
+            ResponsesState.SelectedTurn = assistantMessage;
+            lstResponsesTurns.ScrollIntoView(assistantMessage);
+            await RenderResponsesMarkdownAsync(assistantMessage.Content);
+            ShowResponsesImageGallery(assistantMessage);
+            ClearPendingResponseAttachments();
+            _appStatus.Set("Standalone response received; no conversation history was saved.");
+        }
 
         // New helper to keep UI in sync with DB
         private async Task RefreshCurrentChatUI(int sessionId)
@@ -2422,7 +2521,7 @@ The assistant wants to replace text in an existing file.
 
         private async void MainWindow_Closing(object? sender, WindowClosingEventArgs e)
         {
-            if (_allowCloseAfterProtonSync || !_settings.ProtonDriveSyncEnabled)
+            if (_allowCloseAfterProtonSync || !RuntimeOptions.Current.IsSyncEnabled(_settings))
                 return;
 
             e.Cancel = true;

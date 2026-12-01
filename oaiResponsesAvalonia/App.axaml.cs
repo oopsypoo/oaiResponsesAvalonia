@@ -27,9 +27,11 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             AppSettings settings = AppSettings.LoadSettings();
-            if (settings.ProtonDriveSyncEnabled)
+            if (RuntimeOptions.Current.IsSyncEnabled(settings))
             {
-                var progress = new ProtonSyncProgressWindow("Pulling Proton Drive data before opening the database…");
+                var progress = new ProtonSyncProgressWindow(RuntimeOptions.Current.DatabaseEnabled
+                    ? "Pulling Proton Drive data before opening the database…"
+                    : "Syncing Proton Drive files before opening the application…");
                 desktop.MainWindow = progress;
                 base.OnFrameworkInitializationCompleted();
                 progress.Show();
@@ -52,7 +54,8 @@ public partial class App : Application
         try
         {
             var workflow = new ProtonSyncWorkflow(settings);
-            progress.AppendOutput($"Local database: {oaiResponsesAvalonia.Data.AppDbContext.DatabaseFilePath}{Environment.NewLine}");
+            if (RuntimeOptions.Current.DatabaseEnabled)
+                progress.AppendOutput($"Local database: {oaiResponsesAvalonia.Data.AppDbContext.DatabaseFilePath}{Environment.NewLine}");
             result = await workflow.PullAsync(progress.AppendOutput);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

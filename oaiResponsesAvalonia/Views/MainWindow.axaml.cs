@@ -74,7 +74,10 @@ public partial class MainWindow : Window
         Closed += MainWindow_Closed;
         _appStatus = new AppStatus(text => StatusText.Text = text ?? string.Empty);
 
-        AppDbContext.InitializeDatabase();
+        if (RuntimeOptions.Current.DatabaseEnabled)
+            AppDbContext.InitializeDatabase();
+        else
+            tabLogs.IsVisible = false;
         _mediaStorageService = new MediaStorageService();
         _historyService = new HistoryService(_mediaStorageService);
         _sessionCleanupService = new SessionCleanupService(_historyService, _mediaStorageService);
@@ -236,10 +239,14 @@ public partial class MainWindow : Window
         try
         {
             InitStatusAnimation();
+            if (RuntimeOptions.Current.Offline)
+                _appStatus.Set("Offline mode: OpenAI requests, Proton Sync, and database access are disabled.");
             await InitResponsesControlsAsync();
-            await Task.Run(_mediaStorageService.MigrateLegacyMediaPaths);
+            if (RuntimeOptions.Current.DatabaseEnabled)
+                await Task.Run(_mediaStorageService.MigrateLegacyMediaPaths);
             ApplyLogColumnVisibility();
-            await LoadInitialLogsAsync();
+            if (RuntimeOptions.Current.DatabaseEnabled)
+                await LoadInitialLogsAsync();
             await EnsureResponsesWebViewInitializedAsync();
             await EnsureResponsesViewerPageLoadedAsync();
         }

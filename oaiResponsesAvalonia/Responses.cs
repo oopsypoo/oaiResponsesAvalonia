@@ -60,6 +60,9 @@ namespace oaiResponsesAvalonia
             IProgress<string>? progress = null,
             Func<string, string, string, string, string, Task>? onToolCallActivityAsync = null)
         {
+            if (!RuntimeOptions.Current.OpenAiEnabled)
+                throw new InvalidOperationException("OpenAI API requests are disabled by the --offline runtime option.");
+
             // 1. Build the request object using our new overload
             progress?.Report("Building request");
             var request = BuildRequest(openAIContext);
@@ -726,6 +729,9 @@ namespace oaiResponsesAvalonia
         Func<string, string, string, string, string, Task>? onToolCallActivityAsync = null,
         IReadOnlyList<McpServerConfig>? mcpServers = null)
         {
+            if (!RuntimeOptions.Current.OpenAiEnabled)
+                throw new InvalidOperationException("OpenAI API requests are disabled by the --offline runtime option.");
+
             bool developerToolsActive = developerToolsOptions != null &&
                 developerToolsOptions.Enabled &&
                 !string.IsNullOrWhiteSpace(developerToolsOptions.RepositoryRoot);
@@ -1079,6 +1085,9 @@ namespace oaiResponsesAvalonia
         }
         public async Task<string> GetResponseAsync(string prompt)
         {
+            if (!RuntimeOptions.Current.OpenAiEnabled)
+                throw new InvalidOperationException("OpenAI API requests are disabled by the --offline runtime option.");
+
             var request = BuildRequest(prompt);
             var options = new JsonSerializerOptions
             {
@@ -1274,6 +1283,9 @@ namespace oaiResponsesAvalonia
 
         public async Task<bool> DeleteConversationAsync(string responseId)
         {
+            if (!RuntimeOptions.Current.OpenAiEnabled)
+                throw new InvalidOperationException("OpenAI API requests are disabled by the --offline runtime option.");
+
             var request = new HttpRequestMessage(HttpMethod.Delete,
                 $"{ResponsesEndpoint}/{responseId}");
 

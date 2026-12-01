@@ -39,8 +39,8 @@ public sealed class ProtonDatabaseSyncService
 
     private async Task<ProtonFileSyncResult> RunAsync(bool push, Action<string> log, CancellationToken cancellationToken)
     {
-        if (!_settings.ProtonDriveSyncEnabled)
-            return new ProtonFileSyncResult(ProtonFileSyncStatus.Failed, "Proton Sync is disabled in settings.");
+        if (!RuntimeOptions.Current.IsSyncEnabled(_settings))
+            return new ProtonFileSyncResult(ProtonFileSyncStatus.Failed, "Proton Sync is disabled by settings or a command-line override.");
         if (!await SyncLock.WaitAsync(0, cancellationToken))
             return new ProtonFileSyncResult(ProtonFileSyncStatus.Failed, "Another Proton Sync operation is already running.");
 

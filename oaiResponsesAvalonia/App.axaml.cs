@@ -27,7 +27,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             AppSettings settings = AppSettings.LoadSettings();
-            if (settings.ProtonDriveSyncEnabled)
+            if (RuntimeOptions.Current.IsSyncEnabled(settings))
             {
                 var progress = new ProtonSyncProgressWindow("Pulling Proton Drive data before opening the database…");
                 desktop.MainWindow = progress;

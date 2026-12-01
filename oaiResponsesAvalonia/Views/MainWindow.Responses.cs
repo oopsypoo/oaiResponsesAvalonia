@@ -665,6 +665,12 @@ namespace oaiResponsesAvalonia.Views
 
         private async void btnResponsesSendRequestClick(object sender, RoutedEventArgs e)
         {
+            if (!RuntimeOptions.Current.OpenAiEnabled)
+            {
+                _appStatus.Set("OpenAI requests are disabled by the --offline runtime option.");
+                return;
+            }
+
             string userPrompt = ResponsesState.PromptText ?? string.Empty;
             bool hasAttachedFiles = PendingResponseAttachments.Count > 0;
 
@@ -2422,7 +2428,7 @@ The assistant wants to replace text in an existing file.
 
         private async void MainWindow_Closing(object? sender, WindowClosingEventArgs e)
         {
-            if (_allowCloseAfterProtonSync || !_settings.ProtonDriveSyncEnabled)
+            if (_allowCloseAfterProtonSync || !RuntimeOptions.Current.IsSyncEnabled(_settings))
                 return;
 
             e.Cancel = true;

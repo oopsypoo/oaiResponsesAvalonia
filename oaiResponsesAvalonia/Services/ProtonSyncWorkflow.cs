@@ -32,8 +32,8 @@ public sealed class ProtonSyncWorkflow
 
     private async Task<ProtonSyncWorkflowResult> RunAsync(bool push, Action<string> log, CancellationToken cancellationToken)
     {
-        if (!_settings.ProtonDriveSyncEnabled)
-            return new ProtonSyncWorkflowResult(ProtonFileSyncStatus.Failed, "Proton Sync is disabled in settings.");
+        if (!RuntimeOptions.Current.IsSyncEnabled(_settings))
+            return new ProtonSyncWorkflowResult(ProtonFileSyncStatus.Failed, "Proton Sync is disabled by settings or a command-line override.");
 
         if (!await WorkflowLock.WaitAsync(0, cancellationToken))
             return new ProtonSyncWorkflowResult(ProtonFileSyncStatus.Failed, "Another Proton Sync workflow is already running.");

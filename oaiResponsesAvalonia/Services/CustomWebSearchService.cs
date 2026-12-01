@@ -98,6 +98,9 @@ public sealed class CustomWebSearchService : ICustomWebSearchService, IDisposabl
         string contextSize,
         CancellationToken cancellationToken = default)
     {
+        if (!RuntimeOptions.Current.NetworkEnabled)
+            throw new InvalidOperationException("Network requests are disabled by the --offline runtime option.");
+
         query = (query ?? string.Empty).Trim();
         if (query.Length == 0)
             throw new ArgumentException("A search query is required.", nameof(query));

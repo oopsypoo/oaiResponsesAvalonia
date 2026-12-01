@@ -24,6 +24,7 @@ public partial class ProtonSyncWindow : Window
         InitializeComponent();
         _settings = settings;
         SyncEnabledCheckBox.IsChecked = settings.ProtonDriveSyncEnabled;
+        SyncEnabledCheckBox.IsEnabled = !RuntimeOptions.Current.NoSync && !RuntimeOptions.Current.Offline;
         CliExecutableTextBox.Text = settings.ProtonDriveCliPath;
         RemoteRootTextBox.Text = settings.ProtonDriveRemoteRoot;
 
@@ -55,6 +56,11 @@ public partial class ProtonSyncWindow : Window
     {
         if (_commandRunning)
             return;
+        if (RuntimeOptions.Current.NoSync || RuntimeOptions.Current.Offline)
+        {
+            StatusText.Text = "Proton Sync is disabled by a command-line override for this run.";
+            return;
+        }
 
         _commandRunning = true;
         SetCommandButtonsEnabled(false);
@@ -129,6 +135,11 @@ public partial class ProtonSyncWindow : Window
     {
         if (_commandRunning)
             return;
+        if (RuntimeOptions.Current.NoSync || RuntimeOptions.Current.Offline)
+        {
+            StatusText.Text = "Proton Sync is disabled by a command-line override for this run.";
+            return;
+        }
         if (!SaveSettingsFromUi())
             return;
         if (!_settings.ProtonDriveSyncEnabled)
@@ -178,6 +189,11 @@ public partial class ProtonSyncWindow : Window
     {
         if (_commandRunning)
             return;
+        if (RuntimeOptions.Current.NoSync || RuntimeOptions.Current.Offline)
+        {
+            StatusText.Text = "Proton Sync is disabled by a command-line override for this run.";
+            return;
+        }
         if (!SaveSettingsFromUi())
             return;
         if (!_settings.ProtonDriveSyncEnabled)
@@ -225,6 +241,11 @@ public partial class ProtonSyncWindow : Window
 
     private async void ManageSnapshotsButton_Click(object? sender, RoutedEventArgs e)
     {
+        if (RuntimeOptions.Current.NoSync || RuntimeOptions.Current.Offline)
+        {
+            StatusText.Text = "Proton Sync is disabled by a command-line override for this run.";
+            return;
+        }
         if (_commandRunning || !SaveSettingsFromUi())
             return;
 

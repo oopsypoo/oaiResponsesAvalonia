@@ -24,6 +24,8 @@ namespace oaiResponsesAvalonia.Data
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
+            if (!RuntimeOptions.Current.DatabaseEnabled)
+                throw new InvalidOperationException("Database access is disabled by the --offline runtime option");
             if (!optionsBuilder.IsConfigured)
             {
                 optionsBuilder.UseSqlite($"Data Source={DatabaseFilePath}");
@@ -70,6 +72,9 @@ namespace oaiResponsesAvalonia.Data
 
         public static void InitializeDatabase()
         {
+            if (!RuntimeOptions.Current.DatabaseEnabled)
+                return;
+
             AppPaths.EnsureDataDirectory();
 
             if (!File.Exists(DatabaseFilePath) && File.Exists(AppPaths.LegacyDatabaseFilePath))

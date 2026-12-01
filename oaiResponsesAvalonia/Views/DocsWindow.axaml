@@ -21,7 +21,13 @@
                      Margin="6,0,6,8"
                      SelectionChanged="DocsList_SelectionChanged" />
         </Grid>
-        <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+        <Border Grid.Column="1"
+                Width="1"
+                HorizontalAlignment="Center"
+                Background="#D0D0D0" />
+        <GridSplitter Grid.Column="1"
+                      Background="Transparent"
+                      ResizeDirection="Columns" />
         <NativeWebView Grid.Column="2"
                        x:Name="DocsWebView"
                        HorizontalAlignment="Stretch"

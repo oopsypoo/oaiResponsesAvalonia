@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Markdig;
 using oaiResponsesAvalonia.Services;
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -43,7 +44,10 @@ public sealed partial class DocsWindow : Window
             foreach (string filePath in Directory.GetFiles(docsDirectory, "*.md", SearchOption.TopDirectoryOnly)
                          .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
             {
-                DocsList.Items.Add(new DocumentationEntry(Path.GetFileNameWithoutExtension(filePath), filePath));
+                string fileName = Path.GetFileNameWithoutExtension(filePath);
+                string title = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(
+                    fileName.Replace('-', ' ').Replace('_', ' ').ToLowerInvariant());
+                DocsList.Items.Add(new DocumentationEntry(title, filePath));
             }
         }
 

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Markdig;
 using oaiResponsesAvalonia.Services;
@@ -23,10 +24,12 @@ public sealed partial class DocsWindow : Window
         .UseAdvancedExtensions()
         .Build();
     private bool _viewerPageLoaded;
+    private int _searchRequestVersion;
 
     public DocsWindow()
     {
         InitializeComponent();
+        AddHandler(InputElement.KeyDownEvent, Window_KeyDown, RoutingStrategies.Tunnel);
 
         string assetsDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "MarkdownViewer");
         string templatePath = Path.Combine(assetsDirectory, "template.html");
@@ -90,7 +93,7 @@ public sealed partial class DocsWindow : Window
         try
         {
             string? result = await DocsWebView.InvokeScript(
-                "Boolean(window.markdownViewer && typeof window.markdownViewer.setContent === 'function') ? 1 : 0;");
+                "Boolean(window.markdownViewer && typeof window.markdownViewer.setContent === 'function' && typeof window.markdownViewer.search === 'function') ? 1 : 0;");
             return string.Equals(result?.Trim().Trim('\"'), "1", StringComparison.Ordinal);
         }
         catch (InvalidOperationException ex) when (
@@ -117,11 +120,147 @@ public sealed partial class DocsWindow : Window
             string jsArgument = JsonSerializer.Serialize(htmlBody);
             await DocsWebView.InvokeScript($"window.markdownViewer.setContent({jsArgument});");
             await DocsWebView.InvokeScript("window.scrollTo(0, 0);");
+            if (SearchBar.IsVisible && !string.IsNullOrWhiteSpace(SearchBox.Text))
+                await UpdateSearchAsync();
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to render documentation '{entry.FilePath}': {ex}");
         }
+    }
+
+    private async void Window_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 && e.Key == Key.F)
+        {
+            OpenSearch();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape && SearchBar.IsVisible)
+        {
+            await CloseSearchAsync();
+            e.Handled = true;
+        }
+    }
+
+    private void OpenSearch()
+    {
+        SearchBar.IsVisible = true;
+        FindButton.IsVisible = false;
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private void OpenSearch_Click(object? sender, RoutedEventArgs e) => OpenSearch();
+
+    private async void CloseSearch_Click(object? sender, RoutedEventArgs e) => await CloseSearchAsync();
+
+    private async void SearchBox_TextChanged(object? sender, TextChangedEventArgs e)
+    {
+        await UpdateSearchAsync();
+    }
+
+    private async void PreviousMatch_Click(object? sender, RoutedEventArgs e)
+    {
+        await MoveSearchAsync(-1);
+    }
+
+    private async void NextMatch_Click(object? sender, RoutedEventArgs e)
+    {
+        await MoveSearchAsync(1);
+    }
+
+    private async void SearchBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            await MoveSearchAsync(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            await CloseSearchAsync();
+            e.Handled = true;
+        }
+    }
+
+    private async Task UpdateSearchAsync()
+    {
+        if (!_viewerPageLoaded || !SearchBar.IsVisible)
+        {
+            SearchStatus.Text = string.Empty;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(SearchBox.Text))
+            SearchStatus.Text = string.Empty;
+
+        int requestVersion = ++_searchRequestVersion;
+        try
+        {
+            string query = JsonSerializer.Serialize(SearchBox.Text ?? string.Empty);
+            string? result = await DocsWebView.InvokeScript($"window.markdownViewer.search({query});");
+            if (requestVersion == _searchRequestVersion)
+                UpdateSearchStatus(result);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to search documentation: {ex}");
+        }
+    }
+
+    private async Task MoveSearchAsync(int direction)
+    {
+        if (!_viewerPageLoaded)
+            return;
+
+        try
+        {
+            string? result = await DocsWebView.InvokeScript(
+                $"window.markdownViewer.moveSearch({direction.ToString(CultureInfo.InvariantCulture)});");
+            UpdateSearchStatus(result);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to move through documentation search results: {ex}");
+        }
+    }
+
+    private void UpdateSearchStatus(string? result)
+    {
+        string normalized = result?.Trim().Trim('\"') ?? string.Empty;
+        string[] values = normalized.Split(':');
+        if (values.Length == 2 &&
+            int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int current) &&
+            int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int total))
+        {
+            SearchStatus.Text = total == 0 ? "No matches" : $"{current} of {total}";
+        }
+    }
+
+    private async Task CloseSearchAsync()
+    {
+        SearchBar.IsVisible = false;
+        FindButton.IsVisible = true;
+        SearchBox.Text = string.Empty;
+        SearchStatus.Text = string.Empty;
+        _searchRequestVersion++;
+
+        if (_viewerPageLoaded)
+        {
+            try
+            {
+                await DocsWebView.InvokeScript("window.markdownViewer.clearSearch();");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to clear documentation search: {ex}");
+            }
+        }
+
+        DocsList.Focus();
     }
 
     private async void DocsWindow_Closed(object? sender, EventArgs e)

@@ -1,0 +1,30 @@
+<Window x:Class="oaiResponsesAvalonia.Views.DocsWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:DataType="x:Object"
+        x:CompileBindings="True"
+        Title="Documentation"
+        Width="1100"
+        Height="750"
+        MinWidth="700"
+        MinHeight="450"
+        WindowStartupLocation="CenterOwner">
+    <Grid ColumnDefinitions="260,4,*">
+        <Grid Grid.Column="0" RowDefinitions="Auto,*" MinWidth="180">
+            <TextBlock Grid.Row="0"
+                       Text="Documentation"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Margin="12,12,12,8" />
+            <ListBox Grid.Row="1"
+                     x:Name="DocsList"
+                     Margin="6,0,6,8"
+                     SelectionChanged="DocsList_SelectionChanged" />
+        </Grid>
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+        <NativeWebView Grid.Column="2"
+                       x:Name="DocsWebView"
+                       HorizontalAlignment="Stretch"
+                       VerticalAlignment="Stretch" />
+    </Grid>
+</Window>

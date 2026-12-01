@@ -216,6 +216,7 @@
                 <MenuItem Header="Custom Web Search - experimental" Name="menuCustomWebSearchExperimental" IsEnabled="True" Click="OpenCustomWebSearchExperimentalWindow_Click" />
             </MenuItem>
             <MenuItem Header="Help" Name="menuHelp" IsEnabled="True">
+                <MenuItem Header="Docs" Name="menuDocs" IsEnabled="True" Click="OpenDocsWindow_Click" />
                 <MenuItem Header="About" Name="menuAbout" IsEnabled="True" Click="menuAbout_Click"/>
             </MenuItem>
         </Menu>

@@ -238,6 +238,7 @@ namespace oaiResponsesAvalonia.Views
             ResponsesState.UseWebSearch = false;
             ResponsesState.UseCustomWebSearch = false;
             ResponsesState.UseImageGeneration = false;
+            ResponsesState.UseAiImageSession = false;
             ResponsesState.SearchContextSize = "medium";
             ResponsesState.ImageGenModel = string.Empty;
             ResponsesState.ImageGenQuality = "auto";
@@ -505,6 +506,7 @@ namespace oaiResponsesAvalonia.Views
         private void ResetImageGenerationState()
         {
             ResponsesState.UseImageGeneration = false;
+            ResponsesState.UseAiImageSession = false;
             ResponsesState.ImageGenModel = string.Empty;
             ResponsesState.ImageGenSize = "auto";
             ResponsesState.ImageGenQuality = "auto";
@@ -1359,7 +1361,8 @@ namespace oaiResponsesAvalonia.Views
                 bool anyNonText =
                     ResponsesState.UseWebSearch ||
                     (ResponsesState.IsCustomWebSearchFeatureEnabled && ResponsesState.UseCustomWebSearch) ||
-                    ResponsesState.UseImageGeneration;
+                    ResponsesState.UseImageGeneration ||
+                    ResponsesState.UseAiImageSession;
 
                 if (ResponsesState.UseTextTool && anyNonText)
                 {
@@ -1376,6 +1379,7 @@ namespace oaiResponsesAvalonia.Views
                     ResponsesState.UseWebSearch = false;
                     ResponsesState.UseCustomWebSearch = false;
                     ResponsesState.UseImageGeneration = false;
+                    ResponsesState.UseAiImageSession = false;
                 }
             }
             finally
@@ -1432,6 +1436,9 @@ namespace oaiResponsesAvalonia.Views
 
             if (ResponsesState.UseImageGeneration)
                 _responsesClient.ActiveTools.Add(ResponseToolKeys.ImageGeneration);
+
+            if (ResponsesState.UseAiImageSession)
+                _responsesClient.ActiveTools.Add(ResponseToolKeys.AiImageSession);
 
             if (_responsesClient.ActiveTools.Count == 0)
                 _responsesClient.ActiveTools.Add(ResponseToolKeys.Text);
@@ -1680,6 +1687,7 @@ namespace oaiResponsesAvalonia.Views
             ResponsesState.UseWebSearch = tools.Contains(ResponseToolKeys.WebSearch);
             ResponsesState.UseCustomWebSearch = ResponsesState.IsCustomWebSearchFeatureEnabled && tools.Contains(ResponseToolKeys.CustomWebSearch);
             ResponsesState.UseImageGeneration = tools.Contains(ResponseToolKeys.ImageGeneration);
+            ResponsesState.UseAiImageSession = tools.Contains(ResponseToolKeys.AiImageSession);
         }
         private void ValidateImageGenerationSettings()
         {

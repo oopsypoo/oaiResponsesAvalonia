@@ -166,6 +166,11 @@ namespace oaiResponsesAvalonia
                 }
             }
 
+            if (ActiveTools.Contains(ResponseToolKeys.AiImageSession))
+            {
+                baseInstructions += "\n\nWhen image work is requested, use img_command. Start by calling command='help' and inspect its output, including boundaries and options. Issue one command per tool call, use command-specific -h where needed, and stay within the image-context commands; this is not a shell. The session starts in img with the working directory set to user. Report created output paths and any errors.";
+            }
+
             if (developerToolsOptions == null || !developerToolsOptions.Enabled)
                 return baseInstructions;
 
@@ -309,6 +314,27 @@ namespace oaiResponsesAvalonia
         private object[] GetLocalFunctionTools(DeveloperToolsOptions developerToolsOptions)
         {
             var tools = new List<object>();
+
+            if (ActiveTools.Contains(ResponseToolKeys.AiImageSession))
+            {
+                tools.Add(new
+                {
+                    type = "function",
+                    name = "img_command",
+                    description = "Run one command in the restricted AI image session. It starts in the img context at the user images root, is not an operating-system shell, and permits only image-context help, browsing, and image operations. Call with command='help' first to inspect available commands and boundaries; command-specific help such as 'convert -h' is also available.",
+                    strict = true,
+                    parameters = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            command = new { type = "string", description = "One img-context command, for example 'help', 'ls', 'info photo.png', 'convert photo.png --format webp', or 'resize photo.png --width 800'. No shell chaining or pipelines." }
+                        },
+                        required = new[] { "command" },
+                        additionalProperties = false
+                    }
+                });
+            }
 
             if (ActiveTools.Contains(ResponseToolKeys.CustomWebSearch))
             {
@@ -706,6 +732,7 @@ namespace oaiResponsesAvalonia
                 ToolChoice = allTools.Length > 0 ? "auto" : null,
                 // Local file and process operations must execute in a deterministic order.
                 ParallelToolCalls = !ActiveTools.Contains(ResponseToolKeys.CustomWebSearch) &&
+                    !ActiveTools.Contains(ResponseToolKeys.AiImageSession) &&
                     developerToolsOptions?.Enabled != true && (mcpTools == null || mcpTools.Count == 0)
             };
 
@@ -751,7 +778,8 @@ namespace oaiResponsesAvalonia
             }
 
             bool customSearchActive = ActiveTools.Contains(ResponseToolKeys.CustomWebSearch);
-            if (!developerToolsActive && mcp == null && !customSearchActive)
+            bool aiImageSessionActive = ActiveTools.Contains(ResponseToolKeys.AiImageSession);
+            if (!developerToolsActive && mcp == null && !customSearchActive && !aiImageSessionActive)
             {
                 progress?.Report("Sending request to OpenAI...");
                 return await GetChatCompletionAsync(openAIContext, progress, onToolCallActivityAsync);
@@ -760,7 +788,7 @@ namespace oaiResponsesAvalonia
             try
             {
                 return await RunToolLoopAsync(openAIContext, developerToolsActive ? developerToolsOptions! : new DeveloperToolsOptions { Enabled = false, RepositoryRoot = System.IO.Path.GetTempPath() },
-                    developerToolsActive, mcp, confirmLocalCallAsync, onToolCallLoggedAsync, onWorkspaceRootChangedAsync, progress, onToolCallActivityAsync);
+                    developerToolsActive, aiImageSessionActive, mcp, confirmLocalCallAsync, onToolCallLoggedAsync, onWorkspaceRootChangedAsync, progress, onToolCallActivityAsync);
             }
             finally
             {
@@ -773,6 +801,7 @@ namespace oaiResponsesAvalonia
             List<object> openAIContext,
             DeveloperToolsOptions developerToolsOptions,
             bool developerToolsActive,
+            bool aiImageSessionActive,
             McpToolSession? mcp,
             Func<string, string, Task<bool>>? confirmLocalCallAsync,
             Func<string, string, string, Task>? onToolCallLoggedAsync,
@@ -789,7 +818,8 @@ namespace oaiResponsesAvalonia
                 guard,
                 new DotNetCliService(),
                 processManager);
-            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService);
+            AiImageSessionService? aiImageSessionService = aiImageSessionActive ? new AiImageSessionService() : null;
+            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService);
 
             // Stateless: the running input holds the full context, including the model's own output items.
             var currentInput = new List<object>(openAIContext);
@@ -902,9 +932,10 @@ namespace oaiResponsesAvalonia
                 {
                     bool isMcpTool = mcp != null && mcp.Owns(call.Name);
                     bool isCustomSearchTool = string.Equals(call.Name, ResponseToolKeys.CustomWebSearch, StringComparison.Ordinal);
+                    bool isAiImageTool = aiImageSessionActive && string.Equals(call.Name, "img_command", StringComparison.Ordinal);
                     bool isExecutionTool = !isMcpTool && !isCustomSearchTool && IsExecutionDeveloperTool(call.Name);
                     bool isWriteTool = !isMcpTool && IsWriteDeveloperTool(call.Name);
-                    bool requiresConfirmation = isCustomSearchTool
+                    bool requiresConfirmation = isCustomSearchTool || isAiImageTool
                         ? false
                         : isMcpTool
                         ? mcp!.RequiresApproval(call.Name)
@@ -967,7 +998,7 @@ namespace oaiResponsesAvalonia
                             ? await mcp!.CallAsync(call.Name, arguments)
                             : isCustomSearchTool
                                 ? await ExecuteCustomWebSearchAsync(arguments)
-                                : developerToolsActive
+                                : developerToolsActive || isAiImageTool
                                     ? await dispatcher.DispatchAsync(call.Name, arguments)
                                     : JsonSerializer.Serialize(new { ok = false, error = "Unknown tool." });
                     }
@@ -996,7 +1027,7 @@ namespace oaiResponsesAvalonia
                             guard,
                             new DotNetCliService(),
                             processManager);
-                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService);
+                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService);
 
                         if (onWorkspaceRootChangedAsync != null)
                             await onWorkspaceRootChangedAsync(createdWorkspaceRoot);

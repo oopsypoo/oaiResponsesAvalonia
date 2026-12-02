@@ -30,6 +30,16 @@ When image generation is the only selected tool, the request selects it explicit
 
 These are `type: "function"` entries supplied to the model. The model can request one, but the application—not the model—executes it. The function schema rejects additional properties. Tool availability is controlled by `DeveloperToolsOptions` and is not guaranteed merely because a tool appears in this catalog.
 
+### AI Image Editing
+
+| Function | Purpose | Inputs | Availability / effects |
+|---|---|---|---|
+| `img_command` | Run one command through the application's restricted image-context console. It lets the model inspect and process images using existing `img` commands. | Required: `command` (one command string). | Available when **AI Image Editing** is selected under Available Tools. The session starts in the `img` context with its working directory at the User Images root. |
+
+The model is instructed to begin with `help`; command-specific help such as `convert -h` is also available and returned as tool output. The current allowlist is `help`, `pwd`, `ls`, `cd`, `info`, `preview`, `mkdir`, `rm`, `cp`, `mv`, `resize`, `rotate`, `convert`, and `filter`. Only one command is accepted per call; shell chaining and pipelines are rejected. Commands and results are reported in the Developer Tools Activity window and recorded in a `dgb-<UTC date-time>.txt` log in User Images.
+
+**This is not an operating-system shell and does not expose the other local developer functions, workspace tools, or database tools.** It uses the existing `img` context's User Images permissions; it is not an isolated, per-session filesystem sandbox. In particular, permitted file operations are not limited to files created by the AI, so the AI can affect other content within the existing image-context boundary. There is no WebP-animation creation command in this tool yet. This option is separate from the hosted **Image Generation** tool, which generates new images rather than invoking local image operations.
+
 ### Read-only workspace inspection
 
 | Function | Purpose | Inputs | Availability / effects |

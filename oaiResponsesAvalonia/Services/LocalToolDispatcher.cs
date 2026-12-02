@@ -8,15 +8,26 @@ namespace oaiResponsesAvalonia.Services
         private readonly ProjectFileToolService _fileService;
         private readonly ProjectSearchToolService _searchService;
         private readonly DotNetProjectToolService _dotNetProjectService;
+        private readonly AiImageSessionService? _aiImageSessionService;
 
         public LocalToolDispatcher(
             ProjectFileToolService fileService,
             ProjectSearchToolService searchService,
             DotNetProjectToolService dotNetProjectService)
+            : this(fileService, searchService, dotNetProjectService, null)
+        {
+        }
+
+        internal LocalToolDispatcher(
+            ProjectFileToolService fileService,
+            ProjectSearchToolService searchService,
+            DotNetProjectToolService dotNetProjectService,
+            AiImageSessionService? aiImageSessionService)
         {
             _fileService = fileService;
             _searchService = searchService;
             _dotNetProjectService = dotNetProjectService;
+            _aiImageSessionService = aiImageSessionService;
         }
 
         public async Task<string> DispatchAsync(string toolName, string argumentsJson)
@@ -102,6 +113,11 @@ namespace oaiResponsesAvalonia.Services
 
                 case "stop_running_process":
                     return _dotNetProjectService.StopRunningProcess(GetString(root, "process_id"));
+
+                case "img_command":
+                    return _aiImageSessionService is null
+                        ? JsonSerializer.Serialize(new { ok = false, error = "AI image Session is not enabled." })
+                        : _aiImageSessionService.Execute(GetString(root, "command"));
 
                 default:
                     return JsonSerializer.Serialize(new

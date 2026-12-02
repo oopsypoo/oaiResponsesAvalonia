@@ -355,6 +355,7 @@ public partial class MainWindow : Window
             case nameof(ResponsesPanelState.UseCustomWebSearch):
             case nameof(ResponsesPanelState.IsCustomWebSearchFeatureEnabled):
             case nameof(ResponsesPanelState.UseImageGeneration):
+            case nameof(ResponsesPanelState.UseAiImageSession):
                 ValidateResponsesState();
                 NormalizeResponsesToolsState();
                 ValidateImageGenerationSettings();

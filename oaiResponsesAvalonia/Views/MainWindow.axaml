@@ -672,6 +672,7 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
                                     <CheckBox Grid.Row="0"
@@ -910,6 +911,16 @@
                                             BorderBrush="#DDDDDD"
                                             BorderThickness="1"
                                             Background="#FFF8F8F8">
+                                        <CheckBox Content="AI Image Editing"
+                                                  IsChecked="{Binding #RootWindow.ResponsesState.UseAiImageSession, Mode=TwoWay}"
+                                                  ToolTip.Tip="Lets the AI inspect and edit images using the available image tools. Changes are made in your User Images area."/>
+                                    </Border>
+                                    <Border Grid.Row="5"
+                                            Margin="0,0,0,8"
+                                            Padding="6"
+                                            BorderBrush="#DDDDDD"
+                                            BorderThickness="1"
+                                            Background="#FFF8F8F8">
                                         <StackPanel>
                                             <CheckBox x:Name="cbToolMcp"
                                                       Content="MCP servers"
@@ -920,7 +931,7 @@
                                                        Text="{Binding #RootWindow.ResponsesState.McpSummary}" />
                                         </StackPanel>
                                     </Border>
-                                    <Border Grid.Row="5"
+                                    <Border Grid.Row="6"
                                             Margin="0,0,0,8"
                                             Padding="6"
                                             BorderBrush="#DDDDDD"

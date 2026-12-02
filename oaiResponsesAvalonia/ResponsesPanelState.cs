@@ -108,6 +108,13 @@ namespace oaiResponsesAvalonia
             }
         }
 
+        private bool _useAiImageSession;
+        public bool UseAiImageSession
+        {
+            get => _useAiImageSession;
+            set => SetProperty(ref _useAiImageSession, value);
+        }
+
         private string _searchContextSize = "medium";
         public string SearchContextSize
         {

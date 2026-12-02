@@ -12,6 +12,7 @@ Notable changes to the project are recorded here. Release version numbers have n
 
 ### Changed
 
+* Renamed the Available Tools option to **AI Image Editing**, added an explanatory tooltip, and documented the tool's behavior and boundaries in [the Responses tools guide](oaiResponsesAvalonia/docs/responses-tools.md).
 * Rewrote the project README to describe the application and its current capabilities.
 * Clarified the product direction around cross-platform project development and the OpenAI Responses API.
 

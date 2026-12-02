@@ -672,6 +672,7 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
                                     <CheckBox Grid.Row="0"
@@ -768,7 +769,6 @@
                                             Background="#FFF8F8F8">
                                         <Grid>
                                             <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
@@ -903,14 +903,19 @@
                                                     </ComboBox>
                                                 </StackPanel>
                                             </Grid>
-                                            <CheckBox Grid.Row="2"
-                                                      Content="AI image Session"
-                                                      Margin="16,6,0,0"
-                                                      IsChecked="{Binding #RootWindow.ResponsesState.UseAiImageSession, Mode=TwoWay}"
-                                                      ToolTip.Tip="Enables a restricted img-context command tool. Commands and results are shown in Developer Tools Activity and recorded in the User Images log."/>
                                         </Grid>
                                     </Border>
                                     <Border Grid.Row="4"
+                                            Margin="0,0,0,8"
+                                            Padding="6"
+                                            BorderBrush="#DDDDDD"
+                                            BorderThickness="1"
+                                            Background="#FFF8F8F8">
+                                        <CheckBox Content="AI image Session"
+                                                  IsChecked="{Binding #RootWindow.ResponsesState.UseAiImageSession, Mode=TwoWay}"
+                                                  ToolTip.Tip="Enables a restricted img-context command tool. Commands and results are shown in Developer Tools Activity and recorded in the User Images log."/>
+                                    </Border>
+                                    <Border Grid.Row="5"
                                             Margin="0,0,0,8"
                                             Padding="6"
                                             BorderBrush="#DDDDDD"
@@ -926,7 +931,7 @@
                                                        Text="{Binding #RootWindow.ResponsesState.McpSummary}" />
                                         </StackPanel>
                                     </Border>
-                                    <Border Grid.Row="5"
+                                    <Border Grid.Row="6"
                                             Margin="0,0,0,8"
                                             Padding="6"
                                             BorderBrush="#DDDDDD"

@@ -81,7 +81,7 @@ public sealed class DeveloperToolActivityItem : INotifyPropertyChanged
             JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return string.Empty;
-            foreach (string name in new[] { "path", "project_path", "solution_path", "target_path", "project", "subpath", "projectPath", "solutionPath", "targetPath", "query", "search_query" })
+            foreach (string name in new[] { "command", "path", "project_path", "solution_path", "target_path", "project", "subpath", "projectPath", "solutionPath", "targetPath", "query", "search_query" })
             {
                 if (root.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String)
                 {

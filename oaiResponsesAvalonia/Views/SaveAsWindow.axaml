@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:oaiResponsesAvalonia.Views"
         x:Class="oaiResponsesAvalonia.Views.SaveAsWindow"
+        x:ClassModifier="internal"
         x:DataType="local:SaveAsWindow"
         Title="Save As"
         Width="520"

@@ -17,7 +17,7 @@ using SharpImage = SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.
 
 namespace oaiResponsesAvalonia.Views;
 
-public sealed partial class ImageInspectorWindow : Window
+internal sealed partial class ImageInspectorWindow : Window
 {
     private readonly IReadOnlyList<string> _imagePaths;
     private readonly ImageLibraryService _imageLibrary;

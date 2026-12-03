@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 
 namespace oaiResponsesAvalonia.Views;
 
-public partial class SaveAsWindow : Window
+internal partial class SaveAsWindow : Window
 {
     private readonly ImageLibraryService _imageService;
     private readonly string _imagePath;

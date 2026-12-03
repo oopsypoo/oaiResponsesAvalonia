@@ -10,6 +10,7 @@ This document is the project-level inventory of tools added to Responses API req
 |---|---|---|---|
 | OpenAI-hosted: web | OpenAI performs web search as part of the Responses API request. | `web_search` | The web search option is active in the current tool selection. |
 | OpenAI-hosted: image generation | OpenAI performs image generation as part of the Responses API request. | `image_generation` | The image-generation option is active in the current tool selection. |
+| Application-local: AI Edit Image | The model requests a function call; this application validates/dispatches it and executes the local operation, then sends the result back to the model. | The functions are listed below. | AI Image Editing enabled, |
 | Application-local: developer tools | The model requests a function call; this application validates/dispatches it and executes the local operation, then sends the result back to the model. | The functions listed below. | Developer tools are enabled, a repository/workspace root is available, and the individual tool's option allows it. Some write and project-operation tools are also excluded in read-only mode. |
 | External MCP tools | Discovered from configured MCP servers and invoked through the MCP session. These are not the application's internal Responses function tools. | Not catalogued here. | MCP servers are configured and expose tools. |
 

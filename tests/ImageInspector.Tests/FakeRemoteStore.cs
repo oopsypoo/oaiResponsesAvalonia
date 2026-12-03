@@ -15,6 +15,10 @@ internal sealed class FakeRemoteStore : IRemoteStore
     private readonly HashSet<string> _folders = new(StringComparer.Ordinal) { "/my-files" };
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
 
+    public List<string> Listings { get; } = new();
+    public List<(string Folder, int Count)> Uploads { get; } = new();
+    public bool DropUploads { get; set; }
+
     public FakeRemoteStore(string root)
     {
         _root = Normalize(root);
@@ -34,12 +38,12 @@ internal sealed class FakeRemoteStore : IRemoteStore
     {
         cancellationToken.ThrowIfCancellationRequested();
         string folder = Normalize(remoteFolder);
+        Listings.Add(folder);
         var result = new List<RemoteFileEntry>();
         foreach (string childFolder in _folders.Where(path => IsDescendant(folder, path)).OrderBy(path => path, StringComparer.Ordinal))
         {
             string relative = childFolder[(folder.Length + 1)..];
-            if (!relative.Contains('/'))
-                result.Add(new RemoteFileEntry(relative, childFolder, true, null, null, null));
+            result.Add(new RemoteFileEntry(relative, childFolder, true, null, null, null));
         }
         foreach ((string path, byte[] content) in _files.Where(pair => IsDescendant(folder, pair.Key)).OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
@@ -55,6 +59,7 @@ internal sealed class FakeRemoteStore : IRemoteStore
     {
         cancellationToken.ThrowIfCancellationRequested();
         string folder = Normalize(remoteFolder);
+        Uploads.Add((folder, localPaths.Count));
         AddFolderParents(folder);
         _folders.Add(folder);
         foreach (string localPath in localPaths)
@@ -67,7 +72,8 @@ internal sealed class FakeRemoteStore : IRemoteStore
                     return Task.FromResult(new ProtonCommandResult("fake upload", 1, false, "File already exists"));
                 continue;
             }
-            _files[path] = bytes;
+            if (!DropUploads)
+                _files[path] = bytes;
         }
         return Task.FromResult(new ProtonCommandResult("fake upload", 0, false, string.Empty));
     }

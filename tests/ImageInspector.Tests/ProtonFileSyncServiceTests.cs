@@ -38,6 +38,116 @@ public sealed class ProtonFileSyncServiceTests
     }
 
     [Fact]
+    public async Task PushBatchesFilesAndListsEachAreaOnlyForPlanningAndVerification()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string imageFolder = Path.Combine(root, "images", "album", "nested");
+            string userFolder = Path.Combine(root, "images", "user", "album", "nested");
+            Directory.CreateDirectory(imageFolder);
+            Directory.CreateDirectory(userFolder);
+            for (int i = 0; i < 20; i++)
+            {
+                await File.WriteAllTextAsync(Path.Combine(imageFolder, $"image-{i:D2}.txt"), $"image {i}");
+                await File.WriteAllTextAsync(Path.Combine(userFolder, $"user-{i:D2}.txt"), $"user {i}");
+            }
+            await File.WriteAllTextAsync(Path.Combine(userFolder, "ignored.tmp"), "not synced");
+            var remote = new FakeRemoteStore("/my-files/app");
+
+            ProtonFileSyncResult result = await new ProtonFileSyncService(CreateSettings(root), remote).PushAsync(_ => { });
+
+            Assert.Equal(ProtonFileSyncStatus.Ok, result.Status);
+            Assert.Equal(2, remote.Listings.Count(path => path == "/my-files/app/images"));
+            Assert.Equal(1, remote.Listings.Count(path => path == "/my-files/app/files"));
+            Assert.Equal(3, remote.Listings.Count(path => path == "/my-files/app/user"));
+            Assert.Equal(new[] { 16, 4 }, remote.Uploads.Where(upload => upload.Folder == "/my-files/app/images/album/nested").Select(upload => upload.Count));
+            Assert.Equal(new[] { 16, 4 }, remote.Uploads.Where(upload => upload.Folder == "/my-files/app/user/album/nested").Select(upload => upload.Count));
+            Assert.Equal("image 19", remote.Read("/my-files/app/images/album/nested", "image-19.txt"));
+            Assert.Equal("user 19", remote.Read("/my-files/app/user/album/nested", "user-19.txt"));
+            IReadOnlyList<RemoteFileEntry> images = await remote.ListTreeAsync("/my-files/app/images", _ => { });
+            IReadOnlyList<RemoteFileEntry> user = await remote.ListTreeAsync("/my-files/app/user", _ => { });
+            Assert.DoesNotContain(images, entry => entry.RelativePath.StartsWith("user/", StringComparison.Ordinal));
+            Assert.DoesNotContain(user, entry => entry.RelativePath.EndsWith(".tmp", StringComparison.Ordinal));
+            using JsonDocument state = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "sync-state.json")));
+            Assert.Equal(20, state.RootElement.GetProperty("files").EnumerateObject().Count());
+
+            remote.Listings.Clear();
+            remote.Uploads.Clear();
+            ProtonFileSyncResult unchanged = await new ProtonFileSyncService(CreateSettings(root), remote).PushAsync(_ => { });
+            Assert.Equal(ProtonFileSyncStatus.Ok, unchanged.Status);
+            Assert.Empty(remote.Uploads);
+            Assert.Equal(1, remote.Listings.Count(path => path == "/my-files/app/images"));
+            Assert.Equal(2, remote.Listings.Count(path => path == "/my-files/app/user"));
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("images")]
+    [InlineData("user")]
+    public async Task PushFailsWhenBatchUploadIsNotPresentInConfirmation(string area)
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string folder = area == "user" ? Path.Combine(root, "images", "user") : Path.Combine(root, "images");
+            Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(Path.Combine(folder, "missing.txt"), "content");
+            var remote = new FakeRemoteStore("/my-files/app") { DropUploads = true };
+
+            ProtonFileSyncResult result = await new ProtonFileSyncService(CreateSettings(root), remote).PushAsync(_ => { });
+
+            Assert.Equal(ProtonFileSyncStatus.Failed, result.Status);
+            Assert.Contains("verification failed", result.Summary, StringComparison.OrdinalIgnoreCase);
+            using JsonDocument state = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "sync-state.json")));
+            Assert.Empty(state.RootElement.GetProperty("files").EnumerateObject());
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Fact]
+    public async Task PushPreservesImmutableConflictsAndReconcilesTrackedUserEdits()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string imageFolder = Path.Combine(root, "images");
+            string userFolder = Path.Combine(imageFolder, "user");
+            Directory.CreateDirectory(userFolder);
+            string userPath = Path.Combine(userFolder, "tracked.txt");
+            await File.WriteAllTextAsync(userPath, "original");
+            var remote = new FakeRemoteStore("/my-files/app");
+            var sync = new ProtonFileSyncService(CreateSettings(root), remote);
+            Assert.Equal(ProtonFileSyncStatus.Ok, (await sync.PushAsync(_ => { })).Status);
+
+            await File.WriteAllTextAsync(userPath, "edited");
+            await File.WriteAllTextAsync(Path.Combine(imageFolder, "conflict.txt"), "local");
+            remote.Seed("/my-files/app/images", "conflict.txt", "remote");
+
+            ProtonFileSyncResult result = await sync.PushAsync(_ => { });
+
+            Assert.Equal(ProtonFileSyncStatus.Conflict, result.Status);
+            Assert.Equal("local", await File.ReadAllTextAsync(Path.Combine(imageFolder, "conflict.txt")));
+            Assert.Equal("remote", remote.Read("/my-files/app/images", "conflict.txt"));
+            Assert.Equal("edited", remote.Read("/my-files/app/user", "tracked.txt"));
+            using JsonDocument state = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "sync-state.json")));
+            string expectedHash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes("edited"))).ToLowerInvariant();
+            Assert.Equal(expectedHash, state.RootElement.GetProperty("files").GetProperty("tracked.txt").GetProperty("baseSha1").GetString());
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Fact]
     public async Task PullDownloadsMissingRegularFileIntoImagesArea()
     {
         string root = CreateTempDirectory();

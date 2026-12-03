@@ -114,6 +114,8 @@ The regular-file service is conservative, and the `images`/`files` areas are not
 - The `user` area uses the local manifest baseline to distinguish local-only, remote-only, and concurrent edits. A local-only or remote-only edit can be transferred after verification. If both sides changed the same file differently, the local version is preserved as a uniquely named conflict copy, while the remote version remains at the original path and is downloaded locally. Review both versions and resolve the conflict deliberately.
 - For tracked `user` files, deletions are handled conservatively and may be moved to Proton Trash or to the local backup folder described below. Review logs and backups before assuming a deletion is permanent or fully propagated.
 
+New files are uploaded in batches grouped by their destination folder and checked against a fresh remote listing. Only files accepted by the local scan are uploaded; symlinks, non-portable paths, the separately handled saved-images subtree, and temporary `user` files are excluded. Remote listings still walk the tree, and changes or deletions of tracked `user` files require additional safety checks.
+
 The progress window’s output is the best diagnostic record. The overall result statuses are `Ok`, `Conflict`, and `Failed`; a conflict is not a successful clean handoff.
 
 ## Backups and working folders

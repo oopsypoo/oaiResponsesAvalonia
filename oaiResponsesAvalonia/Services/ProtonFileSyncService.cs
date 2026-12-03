@@ -454,13 +454,11 @@ public sealed class ProtonFileSyncService
             return conflicts;
         }
 
-        // Upload only files absent remotely. Existing differing paths are intentionally never replaced.
-        localTree = ScanLocal(area, log);
+        // Upload only scanned files absent remotely. Existing differing paths are never replaced.
         var remoteFiles = remoteTree.Where(e => !e.IsDirectory).ToDictionary(e => e.RelativePath, StringComparer.Ordinal);
         var remoteDirectories = remoteTree.Where(e => e.IsDirectory).Select(e => e.RelativePath).ToHashSet(StringComparer.Ordinal);
-        var uploadedDirectoryRoots = new HashSet<string>(StringComparer.Ordinal);
-        var uploadedFiles = new HashSet<string>(StringComparer.Ordinal);
-        foreach ((string relativePath, string localPath) in localTree.Files.OrderBy(pair => pair.Key.Count(c => c == '/')))
+        var uploads = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach ((string relativePath, string localPath) in localTree.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (remoteFiles.TryGetValue(relativePath, out RemoteFileEntry? remoteFile))
@@ -472,47 +470,17 @@ public sealed class ProtonFileSyncService
                 }
                 continue;
             }
-
-            if (area.RemoteName == "user" && manifest.Files.ContainsKey(relativePath))
-            {
-                log($"Remote deletion candidate '{area.RemoteName}/{relativePath}' retained in the manifest; not uploading or deleting anything until safe trash support is available.{Environment.NewLine}");
-                continue;
-            }
-
-            string parentRelative = ParentRelative(relativePath);
-            if (parentRelative.Length > 0 && !remoteDirectories.Contains(parentRelative))
-            {
-                // Upload the topmost missing local directory. The CLI's -d merge strategy is
-                // specifically intended to create that directory and carry its contents.
-                string topmostMissing = parentRelative;
-                while (ParentRelative(topmostMissing).Length > 0 && !remoteDirectories.Contains(ParentRelative(topmostMissing)))
-                    topmostMissing = ParentRelative(topmostMissing);
-                if (!uploadedDirectoryRoots.Add(topmostMissing))
-                    continue;
-
-                string targetParentRelative = ParentRelative(topmostMissing);
-                string targetRemoteParent = JoinRemote(remoteRoot, targetParentRelative);
-                string localDirectory = ResolveLocal(area.LocalRoot, topmostMissing);
-                ProtonCommandResult directoryResult = await _remote.UploadAsync([localDirectory], targetRemoteParent, log, cancellationToken);
-                EnsureSucceeded(directoryResult);
-                remoteTree = FilterPortableRemoteEntries(await _remote.ListTreeAsync(remoteRoot, log, cancellationToken), log);
-                remoteFiles = remoteTree.Where(e => !e.IsDirectory).ToDictionary(e => e.RelativePath, StringComparer.Ordinal);
-                remoteDirectories = remoteTree.Where(e => e.IsDirectory).Select(e => e.RelativePath).ToHashSet(StringComparer.Ordinal);
-                foreach (string uploaded in localTree.Files.Keys.Where(path => path.StartsWith(topmostMissing + "/", StringComparison.Ordinal)))
-                    uploadedFiles.Add(uploaded);
-                continue;
-            }
-
-            string remoteParent = JoinRemote(remoteRoot, parentRelative);
-            ProtonCommandResult result = await _remote.UploadAsync([localPath], remoteParent, log, cancellationToken);
-            EnsureSucceeded(result);
-            uploadedFiles.Add(relativePath);
+            uploads.Add(relativePath, localPath);
         }
+
+        await UploadFilesAsync(remoteRoot, uploads, remoteDirectories, log, cancellationToken);
+        if (uploads.Count == 0)
+            return conflicts;
 
         // Confirm uploads via a fresh recursive listing. Missing items indicate a transfer anomaly.
         IReadOnlyList<RemoteFileEntry> confirmed = await _remote.ListTreeAsync(remoteRoot, log, cancellationToken);
         var confirmedFiles = confirmed.Where(e => !e.IsDirectory).ToDictionary(e => e.RelativePath, StringComparer.Ordinal);
-        foreach (string relativePath in uploadedFiles)
+        foreach (string relativePath in uploads.Keys)
         {
             string localPath = localTree.Files[relativePath];
             if (!confirmedFiles.TryGetValue(relativePath, out RemoteFileEntry? item))
@@ -543,6 +511,8 @@ public sealed class ProtonFileSyncService
         var remoteFiles = remoteEntries.Where(entry => !entry.IsDirectory)
             .ToDictionary(entry => entry.RelativePath, StringComparer.Ordinal);
         var paths = local.Files.Keys.Concat(remoteFiles.Keys).Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        var remoteDirectories = remoteEntries.Where(entry => entry.IsDirectory).Select(entry => entry.RelativePath).ToHashSet(StringComparer.Ordinal);
+        var newFiles = new Dictionary<string, (string LocalPath, string Sha1)>(StringComparer.Ordinal);
         int conflicts = 0;
 
         foreach (string relativePath in paths)
@@ -558,7 +528,7 @@ public sealed class ProtonFileSyncService
                 if (hasLocal && push && !hasBaseline)
                 {
                     string localHash = await Sha1Async(localPath!);
-                    await UploadNewUserFileAsync(area, remoteRoot, relativePath, localPath!, localHash, manifest, log, cancellationToken);
+                    newFiles.Add(relativePath, (localPath!, localHash));
                 }
                 else if (hasRemote && !push && !hasBaseline)
                 {
@@ -692,28 +662,49 @@ public sealed class ProtonFileSyncService
             log($"Both sides changed '{relativePath}'. Preserved local content as '{conflictRelative}' and kept remote content at the original path.{Environment.NewLine}");
         }
 
+        if (newFiles.Count > 0)
+        {
+            await UploadFilesAsync(remoteRoot, newFiles.ToDictionary(pair => pair.Key, pair => pair.Value.LocalPath, StringComparer.Ordinal),
+                remoteDirectories, log, cancellationToken);
+            IReadOnlyList<RemoteFileEntry> listing = await _remote.ListTreeAsync(remoteRoot, log, cancellationToken);
+            var confirmedFiles = listing.Where(entry => !entry.IsDirectory).ToDictionary(entry => entry.RelativePath, StringComparer.Ordinal);
+            foreach ((string relativePath, (string localPath, string localSha)) in newFiles)
+            {
+                if (!confirmedFiles.TryGetValue(relativePath, out RemoteFileEntry? confirmed) || confirmed.Size is null ||
+                    !string.Equals(confirmed.Sha1, localSha, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException($"Upload verification failed for user file '{relativePath}'.");
+                manifest.Files[relativePath] = NewManifestEntry(confirmed.Sha1!, confirmed.Size.Value, localPath);
+            }
+        }
+
         return conflicts;
     }
 
-    private async Task UploadNewUserFileAsync(
-        SyncArea area,
-        string remoteRoot,
-        string relativePath,
-        string localPath,
-        string localSha,
-        ProtonSyncManifest manifest,
-        Action<string> log,
-        CancellationToken cancellationToken)
+    private async Task UploadFilesAsync(string remoteRoot, Dictionary<string, string> files, HashSet<string> remoteDirectories,
+        Action<string> log, CancellationToken cancellationToken)
     {
-        await EnsureRemoteParentExistsAsync(remoteRoot, relativePath, log, cancellationToken);
-        string remoteParent = JoinRemote(remoteRoot, ParentRelative(relativePath));
-        ProtonCommandResult upload = await _remote.UploadAsync([localPath], remoteParent, log, cancellationToken);
-        EnsureSucceeded(upload);
-        IReadOnlyList<RemoteFileEntry> listing = await _remote.ListTreeAsync(remoteRoot, log, cancellationToken);
-        RemoteFileEntry? confirmed = listing.FirstOrDefault(entry => !entry.IsDirectory && entry.RelativePath == relativePath);
-        if (confirmed is null || !string.Equals(confirmed.Sha1, localSha, StringComparison.OrdinalIgnoreCase))
-            throw new IOException($"Upload verification failed for user file '{relativePath}'.");
-        manifest.Files[relativePath] = NewManifestEntry(confirmed.Sha1!, confirmed.Size!.Value, localPath);
+        foreach (var group in files.OrderBy(pair => pair.Key, StringComparer.Ordinal).GroupBy(pair => ParentRelative(pair.Key), StringComparer.Ordinal))
+        {
+            string current = string.Empty;
+            foreach (string component in group.Key.Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string next = current.Length == 0 ? component : current + "/" + component;
+                if (!remoteDirectories.Contains(next))
+                {
+                    await _remote.EnsureFolderAsync(JoinRemote(remoteRoot, current), component, log, cancellationToken);
+                    remoteDirectories.Add(next);
+                }
+                current = next;
+            }
+
+            foreach (var batch in group.Chunk(16))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ProtonCommandResult result = await _remote.UploadAsync(batch.Select(pair => pair.Value).ToArray(),
+                    JoinRemote(remoteRoot, group.Key), log, cancellationToken);
+                EnsureSucceeded(result);
+            }
+        }
     }
 
     private async Task EnsureRemoteParentExistsAsync(string remoteRoot, string relativePath, Action<string> log, CancellationToken cancellationToken)

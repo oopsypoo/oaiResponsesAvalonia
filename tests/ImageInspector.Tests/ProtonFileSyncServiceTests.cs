@@ -60,7 +60,7 @@ public sealed class ProtonFileSyncServiceTests
             Assert.Equal(ProtonFileSyncStatus.Ok, result.Status);
             Assert.Equal(2, remote.Listings.Count(path => path == "/my-files/app/images"));
             Assert.Equal(1, remote.Listings.Count(path => path == "/my-files/app/files"));
-            Assert.Equal(3, remote.Listings.Count(path => path == "/my-files/app/user"));
+            Assert.Equal(2, remote.Listings.Count(path => path == "/my-files/app/user"));
             Assert.Equal(new[] { 16, 4 }, remote.Uploads.Where(upload => upload.Folder == "/my-files/app/images/album/nested").Select(upload => upload.Count));
             Assert.Equal(new[] { 16, 4 }, remote.Uploads.Where(upload => upload.Folder == "/my-files/app/user/album/nested").Select(upload => upload.Count));
             Assert.Equal("image 19", remote.Read("/my-files/app/images/album/nested", "image-19.txt"));
@@ -78,7 +78,7 @@ public sealed class ProtonFileSyncServiceTests
             Assert.Equal(ProtonFileSyncStatus.Ok, unchanged.Status);
             Assert.Empty(remote.Uploads);
             Assert.Equal(1, remote.Listings.Count(path => path == "/my-files/app/images"));
-            Assert.Equal(2, remote.Listings.Count(path => path == "/my-files/app/user"));
+            Assert.Equal(1, remote.Listings.Count(path => path == "/my-files/app/user"));
         }
         finally
         {

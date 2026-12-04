@@ -11,6 +11,7 @@ namespace ImageInspector.Tests;
 
 internal sealed class FakeRemoteStore : IRemoteStore
 {
+    private readonly object _gate = new();
     private readonly string _root;
     private readonly HashSet<string> _folders = new(StringComparer.Ordinal) { "/my-files" };
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
@@ -29,8 +30,11 @@ internal sealed class FakeRemoteStore : IRemoteStore
     {
         cancellationToken.ThrowIfCancellationRequested();
         string path = Join(parentFolder, name);
-        AddFolderParents(path);
-        _folders.Add(path);
+        lock (_gate)
+        {
+            AddFolderParents(path);
+            _folders.Add(path);
+        }
         return Task.CompletedTask;
     }
 
@@ -38,8 +42,10 @@ internal sealed class FakeRemoteStore : IRemoteStore
     {
         cancellationToken.ThrowIfCancellationRequested();
         string folder = Normalize(remoteFolder);
-        Listings.Add(folder);
         var result = new List<RemoteFileEntry>();
+        lock (_gate)
+        {
+        Listings.Add(folder);
         foreach (string childFolder in _folders.Where(path => IsDescendant(folder, path)).OrderBy(path => path, StringComparer.Ordinal))
         {
             string relative = childFolder[(folder.Length + 1)..];
@@ -51,6 +57,7 @@ internal sealed class FakeRemoteStore : IRemoteStore
             result.Add(new RemoteFileEntry(relative, path, false, content.LongLength,
                 Convert.ToHexString(SHA1.HashData(content)).ToLowerInvariant(), DateTimeOffset.UtcNow));
         }
+        }
         return Task.FromResult<IReadOnlyList<RemoteFileEntry>>(result);
     }
 
@@ -59,6 +66,8 @@ internal sealed class FakeRemoteStore : IRemoteStore
     {
         cancellationToken.ThrowIfCancellationRequested();
         string folder = Normalize(remoteFolder);
+        lock (_gate)
+        {
         Uploads.Add((folder, localPaths.Count));
         AddFolderParents(folder);
         _folders.Add(folder);
@@ -74,6 +83,7 @@ internal sealed class FakeRemoteStore : IRemoteStore
             }
             if (!DropUploads)
                 _files[path] = bytes;
+        }
         }
         return Task.FromResult(new ProtonCommandResult("fake upload", 0, false, string.Empty));
     }

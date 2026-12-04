@@ -42,14 +42,30 @@ public sealed record RemoteFileEntry(string RelativePath, string RemotePath, boo
 public sealed class ProtonDriveRemoteStore(string executable) : IRemoteStore
 {
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(10);
+    private const int ListConcurrency = 4;
+    private readonly SemaphoreSlim _folderGate = new(1, 1);
+    private readonly Dictionary<string, List<(string Name, bool IsDirectory)>> _childCache = new(StringComparer.Ordinal);
     private readonly string _executable = string.IsNullOrWhiteSpace(executable) ? "proton-drive" : executable.Trim();
 
     public async Task EnsureFolderAsync(string parentFolder, string name, Action<string> log, CancellationToken cancellationToken = default)
     {
+        await _folderGate.WaitAsync(cancellationToken);
+        try { await EnsureFolderCoreAsync(parentFolder, name, log, cancellationToken); }
+        finally { _folderGate.Release(); }
+    }
+
+    private async Task EnsureFolderCoreAsync(string parentFolder, string name, Action<string> log, CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || name.Contains('\\'))
             throw new ArgumentException("A remote folder name must be a single path component.", nameof(name));
 
-        IReadOnlyList<(string Name, bool IsDirectory)> children = await ListImmediateChildrenAsync(parentFolder, log, cancellationToken);
+        // Parent listings are cached for this store instance (one sync run); the only changes made meanwhile are our own creations.
+        if (!_childCache.TryGetValue(parentFolder, out List<(string Name, bool IsDirectory)>? cached))
+        {
+            cached = (await ListImmediateChildrenAsync(parentFolder, log, cancellationToken)).ToList();
+            _childCache[parentFolder] = cached;
+        }
+        IReadOnlyList<(string Name, bool IsDirectory)> children = cached;
         (string Name, bool IsDirectory)? existing = children.FirstOrDefault(child => string.Equals(child.Name, name, StringComparison.Ordinal));
         if (existing is { } node && node.Name is not null)
         {
@@ -65,15 +81,15 @@ public sealed class ProtonDriveRemoteStore(string executable) : IRemoteStore
             // A concurrent sync may have created it after our list. Accept only if the
             // resulting node now exists as a folder; otherwise preserve the CLI failure.
             children = await ListImmediateChildrenAsync(parentFolder, log, cancellationToken);
+            _childCache[parentFolder] = children.ToList();
             existing = children.FirstOrDefault(child => string.Equals(child.Name, name, StringComparison.Ordinal));
             if (existing is not { IsDirectory: true })
                 EnsureSuccess(create);
+            log($"Remote folder already exists: '{JoinRemote(parentFolder, name)}'.{Environment.NewLine}");
+            return;
         }
 
-        children = await ListImmediateChildrenAsync(parentFolder, log, cancellationToken);
-        existing = children.FirstOrDefault(child => string.Equals(child.Name, name, StringComparison.Ordinal));
-        if (existing is not { IsDirectory: true })
-            throw new IOException($"Folder creation did not produce the expected remote folder '{JoinRemote(parentFolder, name)}'.");
+        cached.Add((name, true));
         log($"Created remote folder '{JoinRemote(parentFolder, name)}'.{Environment.NewLine}");
     }
 
@@ -103,72 +119,93 @@ public sealed class ProtonDriveRemoteStore(string executable) : IRemoteStore
     public async Task<IReadOnlyList<RemoteFileEntry>> ListTreeAsync(string remoteFolder, Action<string> log, CancellationToken cancellationToken = default)
     {
         var allEntries = new Dictionary<string, RemoteFileEntry>(StringComparer.Ordinal);
-        var pending = new Queue<(string Remote, string Relative)>();
-        pending.Enqueue((remoteFolder, string.Empty));
+        var level = new List<(string Remote, string Relative)> { (remoteFolder, string.Empty) };
+        using var gate = new SemaphoreSlim(ListConcurrency);
 
-        while (pending.Count > 0)
+        while (level.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (folder, relativeFolder) = pending.Dequeue();
-            var result = await RunAsync(["filesystem", "list", folder, "-j"], log, cancellationToken);
-            EnsureSuccess(result);
-
-            using var document = JsonDocument.Parse(result.StandardOutput);
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-                throw new InvalidDataException($"Expected a JSON array from list for '{folder}'.");
-
-            foreach (JsonElement item in document.RootElement.EnumerateArray())
+            var listings = await Task.WhenAll(level.Select(async folder =>
             {
-                string? name = ReadName(item);
-                if (string.IsNullOrWhiteSpace(name))
-                {
-                    log($"Skipped a remote item in '{folder}' because name.ok was false or its name was empty.");
-                    continue;
-                }
+                await gate.WaitAsync(cancellationToken);
+                try { return await ListFolderAsync(folder.Remote, folder.Relative, log, cancellationToken); }
+                finally { gate.Release(); }
+            }));
 
-                if (name is "." or ".." || name.Contains('/') || name.Contains('\\'))
-                {
-                    log($"Skipped remote name '{name}' because it cannot be represented safely as a path component.");
-                    continue;
-                }
-
-                string relativePath = string.IsNullOrEmpty(relativeFolder) ? name : $"{relativeFolder}/{name}";
-                string remotePath = JoinRemote(folder, EscapeRemoteComponent(name));
-                string type = ReadString(item, "type") ?? string.Empty;
-                bool isDirectory = type.Equals("folder", StringComparison.OrdinalIgnoreCase) || type.Equals("directory", StringComparison.OrdinalIgnoreCase);
-
-                if (isDirectory)
-                {
-                    allEntries[relativePath] = new RemoteFileEntry(relativePath, remotePath, true, null, null, null);
-                    pending.Enqueue((remotePath, relativePath));
-                    continue;
-                }
-
-                JsonElement revision = default;
-                if (!item.TryGetProperty("activeRevision", out revision) || revision.ValueKind != JsonValueKind.Object ||
-                    !revision.TryGetProperty("claimedSize", out JsonElement sizeElement) || !TryReadLong(sizeElement, out long size) ||
-                    !revision.TryGetProperty("claimedModificationTime", out JsonElement timeElement) ||
-                    !revision.TryGetProperty("claimedDigests", out JsonElement digests) ||
-                    !digests.TryGetProperty("sha1", out JsonElement shaElement) || !TryReadStringValue(shaElement, out string? parsedSha1))
-                {
-                    log($"Skipped remote file '{remotePath}' because required revision metadata is missing.");
-                    continue;
-                }
-
-                string? sha1 = parsedSha1;
-                if (string.IsNullOrWhiteSpace(sha1) || size < 0 || !TryReadDate(timeElement, out DateTimeOffset modified))
-                {
-                    log($"Skipped remote file '{remotePath}' because its size, SHA-1, or modification time is invalid.");
-                    continue;
-                }
-
-                allEntries[relativePath] = new RemoteFileEntry(relativePath, remotePath, false, size, sha1, modified);
+            level = new List<(string Remote, string Relative)>();
+            foreach (var (entries, subfolders) in listings)
+            {
+                foreach (RemoteFileEntry entry in entries)
+                    allEntries[entry.RelativePath] = entry;
+                level.AddRange(subfolders);
             }
         }
 
         return allEntries.Values.ToArray();
     }
 
+    private async Task<(List<RemoteFileEntry> Entries, List<(string Remote, string Relative)> Subfolders)> ListFolderAsync(
+        string folder, string relativeFolder, Action<string> log, CancellationToken cancellationToken)
+    {
+        var entries = new List<RemoteFileEntry>();
+        var subfolders = new List<(string Remote, string Relative)>();
+        var result = await RunAsync(["filesystem", "list", folder, "-j"], log, cancellationToken);
+        EnsureSuccess(result);
+
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException($"Expected a JSON array from list for '{folder}'.");
+
+        foreach (JsonElement item in document.RootElement.EnumerateArray())
+        {
+            string? name = ReadName(item);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                log($"Skipped a remote item in '{folder}' because name.ok was false or its name was empty.");
+                continue;
+            }
+
+            if (name is "." or ".." || name.Contains('/') || name.Contains('\\'))
+            {
+                log($"Skipped remote name '{name}' because it cannot be represented safely as a path component.");
+                continue;
+            }
+
+            string relativePath = string.IsNullOrEmpty(relativeFolder) ? name : $"{relativeFolder}/{name}";
+            string remotePath = JoinRemote(folder, EscapeRemoteComponent(name));
+            string type = ReadString(item, "type") ?? string.Empty;
+            bool isDirectory = type.Equals("folder", StringComparison.OrdinalIgnoreCase) || type.Equals("directory", StringComparison.OrdinalIgnoreCase);
+
+            if (isDirectory)
+            {
+                entries.Add(new RemoteFileEntry(relativePath, remotePath, true, null, null, null));
+                subfolders.Add((remotePath, relativePath));
+                continue;
+            }
+
+            JsonElement revision = default;
+            if (!item.TryGetProperty("activeRevision", out revision) || revision.ValueKind != JsonValueKind.Object ||
+                !revision.TryGetProperty("claimedSize", out JsonElement sizeElement) || !TryReadLong(sizeElement, out long size) ||
+                !revision.TryGetProperty("claimedModificationTime", out JsonElement timeElement) ||
+                !revision.TryGetProperty("claimedDigests", out JsonElement digests) ||
+                !digests.TryGetProperty("sha1", out JsonElement shaElement) || !TryReadStringValue(shaElement, out string? parsedSha1))
+            {
+                log($"Skipped remote file '{remotePath}' because required revision metadata is missing.");
+                continue;
+            }
+
+            string? sha1 = parsedSha1;
+            if (string.IsNullOrWhiteSpace(sha1) || size < 0 || !TryReadDate(timeElement, out DateTimeOffset modified))
+            {
+                log($"Skipped remote file '{remotePath}' because its size, SHA-1, or modification time is invalid.");
+                continue;
+            }
+
+            entries.Add(new RemoteFileEntry(relativePath, remotePath, false, size, sha1, modified));
+        }
+
+        return (entries, subfolders);
+    }
     public Task<ProtonCommandResult> UploadAsync(IReadOnlyList<string> localPaths, string remoteFolder, Action<string> log, CancellationToken cancellationToken = default, ProtonFileConflictStrategy fileConflictStrategy = ProtonFileConflictStrategy.Skip)
     {
         if (localPaths.Count == 0)
@@ -384,12 +421,18 @@ public sealed class ProtonFileSyncService
             ProtonSyncManifest manifest = await ProtonSyncManifest.LoadAsync(manifestPath);
             await manifest.SaveAsync(manifestPath);
             log($"Local sync manifest: {manifestPath}{Environment.NewLine}");
-            int conflicts = 0;
-            foreach (SyncArea area in areas)
+            // Areas use separate remote folders and local roots, so their network waits overlap.
+            // Only the user area writes the manifest. Output is prefixed per area and serialized.
+            var logGate = new object();
+            Action<string> AreaLog(string name) => text =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                conflicts += await SyncAreaAsync(area, push, manifest, log, cancellationToken);
-            }
+                string prefixed = string.Join("\n", text.Split('\n').Select(line => line.Trim('\r').Length == 0 ? line : $"[{name}] {line}"));
+                lock (logGate)
+                    log(prefixed);
+            };
+            int[] areaConflicts = await Task.WhenAll(areas.Select(area =>
+                SyncAreaAsync(area, push, manifest, AreaLog(area.RemoteName), cancellationToken)));
+            int conflicts = areaConflicts.Sum();
             await manifest.SaveAsync(Path.Combine(_appRoot, "sync-state.json"));
             string summary = conflicts == 0
                 ? $"{(push ? "Push" : "Pull")} of regular files completed."
@@ -419,9 +462,14 @@ public sealed class ProtonFileSyncService
         int conflicts = 0;
         if (area.RemoteName == "user")
         {
+            int manifestCountBefore = manifest.Files.Count;
             conflicts += await ReconcileUserDeletionsAsync(area, localTree, remoteTree, manifest, log, cancellationToken);
-            remoteTree = FilterPortableRemoteEntries(await _remote.ListTreeAsync(remoteRoot, log, cancellationToken), log);
-            localTree = ScanLocal(area, log);
+            // Every deletion outcome removes a manifest entry; if none was removed both trees are still current.
+            if (manifest.Files.Count != manifestCountBefore)
+            {
+                remoteTree = FilterPortableRemoteEntries(await _remote.ListTreeAsync(remoteRoot, log, cancellationToken), log);
+                localTree = ScanLocal(area, log);
+            }
             conflicts += await ReconcileUserFilesAsync(area, remoteRoot, localTree, remoteTree, push, manifest, log, cancellationToken);
             return conflicts;
         }
@@ -440,7 +488,7 @@ public sealed class ProtonFileSyncService
                 }
                 await DownloadVerifiedAsync(area, remoteFile, log, cancellationToken);
             }
-            else if (!push && !string.Equals(await Sha1Async(localPath), remoteFile.Sha1, StringComparison.OrdinalIgnoreCase))
+            else if (!push && !await SameContentAsync(localPath, remoteFile))
             {
                 conflicts++;
                 log($"Conflict/anomaly: '{area.RemoteName}/{remoteFile.RelativePath}' exists on both sides with different SHA-1 values. Neither side was overwritten.{Environment.NewLine}");
@@ -463,7 +511,7 @@ public sealed class ProtonFileSyncService
             cancellationToken.ThrowIfCancellationRequested();
             if (remoteFiles.TryGetValue(relativePath, out RemoteFileEntry? remoteFile))
             {
-                if (!string.Equals(await Sha1Async(localPath), remoteFile.Sha1, StringComparison.OrdinalIgnoreCase))
+                if (!await SameContentAsync(localPath, remoteFile))
                 {
                     conflicts++;
                     log($"Conflict/anomaly: '{area.RemoteName}/{relativePath}' exists on both sides with different SHA-1 values. Neither side was overwritten.{Environment.NewLine}");
@@ -513,6 +561,7 @@ public sealed class ProtonFileSyncService
         var paths = local.Files.Keys.Concat(remoteFiles.Keys).Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToArray();
         var remoteDirectories = remoteEntries.Where(entry => entry.IsDirectory).Select(entry => entry.RelativePath).ToHashSet(StringComparer.Ordinal);
         var newFiles = new Dictionary<string, (string LocalPath, string Sha1)>(StringComparer.Ordinal);
+        var pendingVerifications = new List<(string RelativePath, string Sha1, string LocalPath)>();
         int conflicts = 0;
 
         foreach (string relativePath in paths)
@@ -586,23 +635,10 @@ public sealed class ProtonFileSyncService
 
             if (localChanged && !remoteChanged)
             {
-                IReadOnlyList<RemoteFileEntry> secondListing = await _remote.ListTreeAsync(remoteRoot, log, cancellationToken);
-                RemoteFileEntry? currentRemote = secondListing.FirstOrDefault(entry => !entry.IsDirectory && entry.RelativePath == relativePath);
-                if (currentRemote is null || !string.Equals(currentRemote.Sha1, baseline.BaseSha1, StringComparison.OrdinalIgnoreCase))
-                {
-                    conflicts++;
-                    log($"Local edit was not uploaded because remote '{relativePath}' changed during reconciliation.{Environment.NewLine}");
-                    continue;
-                }
-
                 string remoteParent = JoinRemote(remoteRoot, ParentRelative(relativePath));
                 ProtonCommandResult upload = await _remote.UploadAsync([localPath!], remoteParent, log, cancellationToken, ProtonFileConflictStrategy.Replace);
                 EnsureSucceeded(upload);
-                IReadOnlyList<RemoteFileEntry> afterUpload = await _remote.ListTreeAsync(remoteRoot, log, cancellationToken);
-                RemoteFileEntry? confirmed = afterUpload.FirstOrDefault(entry => !entry.IsDirectory && entry.RelativePath == relativePath);
-                if (confirmed is null || !string.Equals(confirmed.Sha1, localSha, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException($"Replacement verification failed for user file '{relativePath}'. The baseline was not advanced.");
-                manifest.Files[relativePath] = NewManifestEntry(confirmed.Sha1!, confirmed.Size!.Value, localPath!);
+                pendingVerifications.Add((relativePath, localSha, localPath!));
                 log($"Replaced remote user file after a local-only edit: '{relativePath}'.{Environment.NewLine}");
                 continue;
             }
@@ -643,29 +679,24 @@ public sealed class ProtonFileSyncService
                 continue;
             }
 
-            IReadOnlyList<RemoteFileEntry> beforeConflictUpload = await _remote.ListTreeAsync(remoteRoot, log, cancellationToken);
-            if (!beforeConflictUpload.Any(entry => !entry.IsDirectory && entry.RelativePath == conflictRelative))
-            {
-                await EnsureRemoteParentExistsAsync(remoteRoot, conflictRelative, log, cancellationToken);
-                string parent = JoinRemote(remoteRoot, ParentRelative(conflictRelative));
-                ProtonCommandResult conflictUpload = await _remote.UploadAsync([conflictLocalPath], parent, log, cancellationToken);
-                EnsureSucceeded(conflictUpload);
-            }
-            IReadOnlyList<RemoteFileEntry> afterConflictUpload = await _remote.ListTreeAsync(remoteRoot, log, cancellationToken);
-            RemoteFileEntry? remoteConflict = afterConflictUpload.FirstOrDefault(entry => !entry.IsDirectory && entry.RelativePath == conflictRelative);
-            if (remoteConflict is null || !string.Equals(remoteConflict.Sha1, localSha, StringComparison.OrdinalIgnoreCase))
-                throw new IOException($"Could not verify preserved conflict copy '{conflictRelative}'.");
+            // The conflict name is unique, so it cannot already exist remotely.
+            await EnsureRemoteParentExistsAsync(remoteRoot, conflictRelative, remoteDirectories, log, cancellationToken);
+            string parent = JoinRemote(remoteRoot, ParentRelative(conflictRelative));
+            ProtonCommandResult conflictUpload = await _remote.UploadAsync([conflictLocalPath], parent, log, cancellationToken);
+            EnsureSucceeded(conflictUpload);
+            pendingVerifications.Add((conflictRelative, localSha, conflictLocalPath));
 
             manifest.Files[relativePath] = NewManifestEntry(remoteSha, remoteFile.Size.Value, originalLocalPath);
-            manifest.Files[conflictRelative] = NewManifestEntry(remoteConflict.Sha1!, remoteConflict.Size!.Value, conflictLocalPath);
             conflicts++;
             log($"Both sides changed '{relativePath}'. Preserved local content as '{conflictRelative}' and kept remote content at the original path.{Environment.NewLine}");
         }
 
         if (newFiles.Count > 0)
-        {
             await UploadFilesAsync(remoteRoot, newFiles.ToDictionary(pair => pair.Key, pair => pair.Value.LocalPath, StringComparer.Ordinal),
                 remoteDirectories, log, cancellationToken);
+
+        if (newFiles.Count > 0 || pendingVerifications.Count > 0)
+        {
             IReadOnlyList<RemoteFileEntry> listing = await _remote.ListTreeAsync(remoteRoot, log, cancellationToken);
             var confirmedFiles = listing.Where(entry => !entry.IsDirectory).ToDictionary(entry => entry.RelativePath, StringComparer.Ordinal);
             foreach ((string relativePath, (string localPath, string localSha)) in newFiles)
@@ -673,6 +704,13 @@ public sealed class ProtonFileSyncService
                 if (!confirmedFiles.TryGetValue(relativePath, out RemoteFileEntry? confirmed) || confirmed.Size is null ||
                     !string.Equals(confirmed.Sha1, localSha, StringComparison.OrdinalIgnoreCase))
                     throw new IOException($"Upload verification failed for user file '{relativePath}'.");
+                manifest.Files[relativePath] = NewManifestEntry(confirmed.Sha1!, confirmed.Size.Value, localPath);
+            }
+            foreach ((string relativePath, string expectedSha, string localPath) in pendingVerifications)
+            {
+                if (!confirmedFiles.TryGetValue(relativePath, out RemoteFileEntry? confirmed) || confirmed.Size is null ||
+                    !string.Equals(confirmed.Sha1, expectedSha, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException($"Upload verification failed for user file '{relativePath}'. The baseline was not advanced.");
                 manifest.Files[relativePath] = NewManifestEntry(confirmed.Sha1!, confirmed.Size.Value, localPath);
             }
         }
@@ -707,16 +745,18 @@ public sealed class ProtonFileSyncService
         }
     }
 
-    private async Task EnsureRemoteParentExistsAsync(string remoteRoot, string relativePath, Action<string> log, CancellationToken cancellationToken)
+    private async Task EnsureRemoteParentExistsAsync(string remoteRoot, string relativePath, HashSet<string> remoteDirectories, Action<string> log, CancellationToken cancellationToken)
     {
-        string[] components = ParentRelative(relativePath).Split('/', StringSplitOptions.RemoveEmptyEntries);
-        string current = remoteRoot;
-        foreach (string component in components)
+        string current = string.Empty;
+        foreach (string component in ParentRelative(relativePath).Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
-            IReadOnlyList<RemoteFileEntry> children = await _remote.ListTreeAsync(current, log, cancellationToken);
-            if (!children.Any(entry => entry.IsDirectory && string.Equals(entry.RelativePath, component, StringComparison.Ordinal)))
-                await _remote.EnsureFolderAsync(current, component, log, cancellationToken);
-            current = JoinRemote(current, component);
+            string next = current.Length == 0 ? component : current + "/" + component;
+            if (!remoteDirectories.Contains(next))
+            {
+                await _remote.EnsureFolderAsync(JoinRemote(remoteRoot, current), component, log, cancellationToken);
+                remoteDirectories.Add(next);
+            }
+            current = next;
         }
     }
 
@@ -751,6 +791,11 @@ public sealed class ProtonFileSyncService
             .ToDictionary(entry => entry.RelativePath, StringComparer.Ordinal);
         int conflicts = 0;
 
+        // One confirmation listing is shared by every candidate in this pass instead of one per candidate.
+        IReadOnlyList<RemoteFileEntry>? freshRemote = null;
+        async Task<IReadOnlyList<RemoteFileEntry>> GetFreshRemoteAsync() => freshRemote ??= await _remote.ListTreeAsync(
+            $"{_settings.ProtonDriveRemoteRoot.TrimEnd('/')}/user", log, cancellationToken);
+
         foreach ((string relativePath, ProtonSyncManifestEntry baseline) in manifest.Files.ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -778,8 +823,7 @@ public sealed class ProtonFileSyncService
                     log($"Deletion cancelled for 'user/{relativePath}': a local file reappeared.{Environment.NewLine}");
                     continue;
                 }
-                IReadOnlyList<RemoteFileEntry> secondRemote = await _remote.ListTreeAsync(
-                    $"{_settings.ProtonDriveRemoteRoot.TrimEnd('/')}/user", log, cancellationToken);
+                IReadOnlyList<RemoteFileEntry> secondRemote = await GetFreshRemoteAsync();
                 RemoteFileEntry? confirmed = secondRemote.FirstOrDefault(entry => !entry.IsDirectory &&
                     string.Equals(entry.RelativePath, relativePath, StringComparison.Ordinal));
                 if (confirmed is null || !string.Equals(confirmed.Sha1, baseline.BaseSha1, StringComparison.OrdinalIgnoreCase))
@@ -806,8 +850,7 @@ public sealed class ProtonFileSyncService
                     continue;
                 }
 
-                IReadOnlyList<RemoteFileEntry> secondRemote = await _remote.ListTreeAsync(
-                    $"{_settings.ProtonDriveRemoteRoot.TrimEnd('/')}/user", log, cancellationToken);
+                IReadOnlyList<RemoteFileEntry> secondRemote = await GetFreshRemoteAsync();
                 if (secondRemote.Any(entry => !entry.IsDirectory && string.Equals(entry.RelativePath, relativePath, StringComparison.Ordinal)) ||
                     !File.Exists(localPath) || !string.Equals(await Sha1Async(localPath!), baseline.BaseSha1, StringComparison.OrdinalIgnoreCase))
                 {
@@ -831,8 +874,7 @@ public sealed class ProtonFileSyncService
             }
 
             // Both copies are absent. Confirm absence once more before dropping only its metadata.
-            IReadOnlyList<RemoteFileEntry> finalRemote = await _remote.ListTreeAsync(
-                $"{_settings.ProtonDriveRemoteRoot.TrimEnd('/')}/user", log, cancellationToken);
+            IReadOnlyList<RemoteFileEntry> finalRemote = await GetFreshRemoteAsync();
             if (finalRemote.Any(entry => !entry.IsDirectory && string.Equals(entry.RelativePath, relativePath, StringComparison.Ordinal)) ||
                 File.Exists(ResolveLocal(area.LocalRoot, relativePath)))
             {
@@ -1086,6 +1128,14 @@ public sealed class ProtonFileSyncService
 
     private static string ParentRelative(string relative) => relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : string.Empty;
     private static string JoinRemote(string root, string relative) => string.IsNullOrEmpty(relative) ? root : root.TrimEnd('/') + "/" + relative;
+    private static async Task<bool> SameContentAsync(string localPath, RemoteFileEntry remote)
+    {
+        // A size mismatch proves the content differs, so the hash read can be skipped.
+        if (remote.Size is long size && new FileInfo(localPath).Length != size)
+            return false;
+        return string.Equals(await Sha1Async(localPath), remote.Sha1, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task<string> Sha1Async(string path)
     {
         await using FileStream stream = File.OpenRead(path);

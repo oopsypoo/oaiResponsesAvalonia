@@ -41,6 +41,15 @@ public sealed class ProtonSyncWorkflow
         try
         {
             string direction = push ? "push" : "pull";
+            using var logFile = ProtonSyncLogFile.Create(_settings.AppRoot, direction);
+            Action<string> windowLog = log;
+            log = text =>
+            {
+                logFile.Write(text);
+                windowLog(text);
+            };
+            if (logFile.Path is not null)
+                log($"Log file: {logFile.Path}{Environment.NewLine}");
             bool syncDatabase = RuntimeOptions.Current.DatabaseEnabled;
             log(syncDatabase
                 ? $"Starting automatic Proton Drive {direction}: regular files first, database snapshot second.{Environment.NewLine}"

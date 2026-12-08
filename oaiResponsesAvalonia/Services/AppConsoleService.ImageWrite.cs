@@ -81,13 +81,7 @@ internal sealed partial class AppConsoleService
         foreach (string pattern in parsed.Positionals)
         {
             if (ImgCommandHelpers.IsPreviewReference(pattern))
-            {
-                string[] referenced = ResolvePreviewReference(pattern);
-                if (referenced.FirstOrDefault(path => !IsInUserImages(path)) is { } protectedPath)
-                    throw new InvalidOperationException($"rm works only inside the User Images folder; '{Path.GetFileName(protectedPath)}' is in Application Images and cannot be deleted.");
-                targets.AddRange(referenced);
-                continue;
-            }
+                throw new InvalidOperationException("rm does not accept @ preview references; preview images live in Application Images and cannot be deleted. Name a file inside User Images instead.");
 
             if (!HasWildcard(pattern))
             {

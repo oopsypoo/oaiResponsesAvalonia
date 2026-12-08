@@ -80,6 +80,9 @@ internal sealed partial class AppConsoleService
         var targets = new List<string>();
         foreach (string pattern in parsed.Positionals)
         {
+            if (ImgCommandHelpers.IsPreviewReference(pattern))
+                throw new InvalidOperationException("rm does not accept @ preview references; preview images live in Application Images and cannot be deleted. Name a file inside User Images instead.");
+
             if (!HasWildcard(pattern))
             {
                 targets.Add(ResolveUserWritePath(pattern));
@@ -133,7 +136,7 @@ internal sealed partial class AppConsoleService
         bool explicitTarget = parsed.Values.Count > 0;
         List<string> patterns = parsed.Positionals.ToList();
         string? positionalDestination = null;
-        if (!explicitTarget && patterns.Count >= 2)
+        if (!explicitTarget && patterns.Count >= 2 && !ImgCommandHelpers.IsPreviewReference(patterns[^1]))
         {
             positionalDestination = patterns[^1];
             patterns.RemoveAt(patterns.Count - 1);
@@ -299,7 +302,8 @@ internal sealed partial class AppConsoleService
 
     private string[] ExpandImageSources(IEnumerable<string> patterns)
     {
-        if (_imageLocation is null || _imageCurrentDirectory is null)
+        patterns = patterns.ToArray();
+        if ((_imageLocation is null || _imageCurrentDirectory is null) && patterns.Any(p => !ImgCommandHelpers.IsPreviewReference(p)))
             throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before naming source images.");
 
         var sources = new List<string>();

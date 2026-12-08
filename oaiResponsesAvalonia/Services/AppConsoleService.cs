@@ -357,6 +357,9 @@ internal sealed partial class AppConsoleService
         bool showHidden = options.ShowHidden;
         bool detailed = options.Detailed;
 
+        if (paths.Length == 1 && paths[0] == "@")
+            return ListPreviewImages();
+
         string? directoryAtRoot = null;
         if (_imageLocation is null || _imageCurrentDirectory is null)
         {
@@ -520,8 +523,8 @@ internal sealed partial class AppConsoleService
         args = patterns.ToArray();
         if (args.Length == 0)
             throw new InvalidOperationException("usage: preview <image-or-pattern ...>");
-        if (_imageLocation is not ImageBrowserLocation location || _imageCurrentDirectory is null)
-            throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before using preview.");
+        if ((_imageLocation is null || _imageCurrentDirectory is null) && args.Any(p => !ImgCommandHelpers.IsPreviewReference(p)))
+            throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before using preview (or use @N preview references).");
         if (args.Any(Path.IsPathRooted))
             throw new InvalidOperationException("image paths must be relative to the selected image folder.");
 
@@ -540,7 +543,7 @@ internal sealed partial class AppConsoleService
             return $"Opening {displayedPaths.Length} image(s) in the inspector.{openOmittedMessage}";
         }
         foreach (string imagePath in displayedPaths)
-            EnsureImageNoReparsePoints(location, imagePath);
+            EnsureImageNoReparsePoints(IsUnderRoot(_applicationImagesRoot!, imagePath) ? ImageBrowserLocation.ApplicationImages : ImageBrowserLocation.UserImages, imagePath);
 
         // Tiles are only a few cells wide, so decode them at roughly 2x cell pixels instead of 320px.
         int thumbnailSize = Math.Clamp(Math.Max(previewWidth * 16, previewHeight * 32), 96, 512);
@@ -563,8 +566,8 @@ internal sealed partial class AppConsoleService
     {
         if (args.Length == 0)
             throw new InvalidOperationException("usage: info <image-pattern ...>");
-        if (_imageLocation is not ImageBrowserLocation location || _imageCurrentDirectory is null)
-            throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before using info.");
+        if ((_imageLocation is null || _imageCurrentDirectory is null) && args.Any(p => !ImgCommandHelpers.IsPreviewReference(p)))
+            throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before using info (or use @N preview references).");
         if (args.Any(Path.IsPathRooted))
             throw new InvalidOperationException("image paths must be relative to the selected image folder.");
 
@@ -1106,8 +1109,65 @@ internal sealed partial class AppConsoleService
 
     private static bool HasWildcard(string value) => value.Contains('*') || value.Contains('?');
 
+    /// <summary>Supplies the full paths of the images currently shown in the preview panel, in panel order.</summary>
+    public Func<IReadOnlyList<string>>? PreviewImageProvider { get; set; }
+
+    private string[] ResolvePreviewReference(string token)
+    {
+        EnsureImageLibrary();
+        if (PreviewImageProvider is null)
+            throw new InvalidOperationException("the preview panel is not available in this console.");
+
+        IReadOnlyList<string> panel = PreviewImageProvider();
+        var resolved = new List<string>();
+        foreach (int index in ImgCommandHelpers.ParsePreviewReference(token, panel.Count))
+        {
+            string full = Path.GetFullPath(panel[index]);
+            ImageBrowserLocation? location = IsUnderRoot(_applicationImagesRoot!, full) ? ImageBrowserLocation.ApplicationImages
+                : IsUnderRoot(_userImagesRoot!, full) ? ImageBrowserLocation.UserImages
+                : null;
+            if (location is null)
+                throw new InvalidOperationException($"preview image @{index + 1} is outside the image folders and cannot be used.");
+            if (!File.Exists(full))
+                throw new FileNotFoundException($"preview image @{index + 1} no longer exists.");
+            EnsureImageNoReparsePoints(location.Value, full);
+            resolved.Add(full);
+        }
+        return resolved.ToArray();
+    }
+
+    private bool IsUnderRoot(string root, string fullPath)
+    {
+        string relative = Path.GetRelativePath(root, fullPath);
+        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, GetPathComparison());
+    }
+
+    private string ListPreviewImages()
+    {
+        EnsureImageLibrary();
+        if (PreviewImageProvider is null)
+            throw new InvalidOperationException("the preview panel is not available in this console.");
+        IReadOnlyList<string> panel = PreviewImageProvider();
+        if (panel.Count == 0)
+            return "(the preview panel is empty)";
+
+        var lines = new List<string>();
+        for (int i = 0; i < panel.Count; i++)
+        {
+            string full = Path.GetFullPath(panel[i]);
+            string where = IsUnderRoot(_applicationImagesRoot!, full) ? "Application Images"
+                : IsUnderRoot(_userImagesRoot!, full) ? "User Images"
+                : "outside the image folders (unavailable)";
+            lines.Add($"@{i + 1}  {Path.GetFileName(full)}  ({where})");
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
+
     private string[] ExpandFileMatches(string pattern, bool workspace, bool images)
     {
+        if (images && ImgCommandHelpers.IsPreviewReference(pattern))
+            return ResolvePreviewReference(pattern);
+
         if (!HasWildcard(pattern))
             return [images ? ResolveImageFilePath(pattern) : ResolvePath(pattern, workspace)];
 
@@ -2638,14 +2698,14 @@ internal sealed partial class AppConsoleService
         "  <command> | grep <term>      Filter command output\n" +
         "  connect [database-file]     Connect read-only; switches to database context\n" +
         "  workspace                   Enter the configured workspace (read-only)\n" +
-        "  img                         Enter read-only image browsing\n" +
+        "  img                         Enter the image context (browse images; write commands save to User Images)\n" +
         "  quit                         Close this terminal window\n\n" +
         "Use app to return here from another context. Workspace access requires Developer Tools and a configured existing root.\n" +
         "grep searches literal text; -n and -i are enabled by default, and matches are colored. It is an application command, not system grep.\n" +
         "Long output: append | more or | less (Space/Down to advance, q to quit).";
 
     private const string ImagesHelpText =
-        "Application console — img context. Application Images are read-only; write commands save only inside the User Images folder. This is not a general-purpose or operating-system shell.\n" +
+        "Application console — img context. Application Images are never modified, but any image there can be read, processed or copied; results are saved inside the User Images folder. This is not a general-purpose or operating-system shell.\n" +
         "Image browsing is confined to the configured Application Images and User Images folders. The user folder is displayed by its configured folder name even when stored elsewhere.\n\n" +
         "  help                         Show image-context help\n" +
         "  pwd                          Show full configured image-folder path(s)\n" +
@@ -2666,6 +2726,7 @@ internal sealed partial class AppConsoleService
         "  app                          Return to application-data context\n" +
         "  database                     Switch to the connected database context\n" +
         "  workspace                    Switch to the configured workspace (read-only)\n\n" +
+        "Preview panel: @1, @2, @1-3 and @all name the images currently shown in the preview panel (ls @ lists them with their numbers). They work wherever an image is expected, for example: resize @2 -s W=512, cp @1 @3 -d holiday. The numbers follow the panel and can change, so run ls @ first.\n" +
         "Original images are never modified: resize, rotate, convert and filter write new files. Output goes to the current User Images folder (or the User Images root when browsing Application Images). -d <dir> chooses a folder, -o <name> names one file, -b <body> names a numbered batch; name collisions are auto-numbered unless --force is given. A command handles at most 200 images. At the img root, ls shows the application image root and the configured User Images folder name; pwd reports their actual full paths.\n" +
         "Long output: append | more or | less (Space/Down to advance, q to quit).";
 
@@ -2681,7 +2742,7 @@ internal sealed partial class AppConsoleService
         "  <command> | grep <term>      Filter command output\n" +
         "  app                          Return to application-data context\n" +
         "  database                     Switch to the connected database context\n" +
-        "  img                          Enter read-only image browsing\n" +
+        "  img                          Enter the image context (browse images; write commands save to User Images)\n" +
         "  disconnect                   Disconnect the database and return to app context\n\n" +
         "Workspace commands are application-provided, not operating-system commands. File creation, modification, builds, and process execution are not available here yet.";
 
@@ -2702,7 +2763,7 @@ internal sealed partial class AppConsoleService
         "  describe <table>             Show database column details\n" +
         "  messages show <id> [--field <column>]  Show message data\n" +
         "  workspace                   Switch to the configured workspace (read-only)\n" +
-        "  img                          Enter read-only image browsing\n" +
+        "  img                          Enter the image context (browse images; write commands save to User Images)\n" +
         "  app                          Return to application-data context\n" +
         "  disconnect                   Disconnect and return to application-data context\n\n" +
         "NAVIGATION\n" +

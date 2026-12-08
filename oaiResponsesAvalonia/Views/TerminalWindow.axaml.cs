@@ -45,6 +45,12 @@ public sealed partial class TerminalWindow : Window
         Closed += TerminalWindow_Closed;
     }
 
+    public Func<IReadOnlyList<string>>? PreviewImageProvider
+    {
+        get => _console.PreviewImageProvider;
+        set => _console.PreviewImageProvider = value;
+    }
+
     public void UpdateWorkspaceConfiguration(bool developerToolsEnabled, string? workspaceRoot)
     {
         AppConsoleWorkspaceConfigurationChange? change = _console.UpdateWorkspaceConfiguration(developerToolsEnabled, workspaceRoot);

@@ -73,6 +73,29 @@ internal static class ImgCommandHelpers
     private static readonly Regex Both = new(@"^(\d+)[xX](\d+)$", RegexOptions.Compiled);
     private static readonly Regex PercentSpec = new(@"^(\d+(?:\.\d+)?)%$", RegexOptions.Compiled);
 
+    private static readonly Regex PreviewReference = new(@"^@(?:(\d+)(?:-(\d+))?|all)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    public static bool IsPreviewReference(string token) => PreviewReference.IsMatch(token);
+
+    // Maps @N, @N-M or @all onto zero-based positions in the preview panel list.
+    public static int[] ParsePreviewReference(string token, int count)
+    {
+        Match match = PreviewReference.Match(token);
+        if (!match.Success)
+            throw new InvalidOperationException($"not a preview reference: {token}");
+        if (count == 0)
+            throw new InvalidOperationException("the preview panel has no images.");
+
+        if (!match.Groups[1].Success)
+            return Enumerable.Range(0, count).ToArray();
+
+        int first = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        int last = match.Groups[2].Success ? int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : first;
+        if (first < 1 || last < first || last > count)
+            throw new InvalidOperationException($"{token} is out of range; the preview panel has {count} image(s) (@1..@{count}).");
+        return Enumerable.Range(first - 1, last - first + 1).ToArray();
+    }
+
     public static ImgResizeSpec ParseResizeSpec(string spec, bool exact)
     {
         Match side = SingleSide.Match(spec);

@@ -199,7 +199,8 @@ namespace oaiResponsesAvalonia.Views
             });
             _responsesClient = new Responses(OpenAPIKey)
             {
-                CustomWebSearchService = customSearchService
+                CustomWebSearchService = customSearchService,
+                PreviewImagePathsProvider = GetPreviewImagePaths
             };
             ApplyWebSearchSettingsToClient();
 
@@ -349,6 +350,11 @@ namespace oaiResponsesAvalonia.Views
             if (txtResponsesPreviewInfo != null)
                 txtResponsesPreviewInfo.Text = string.Empty;
         }
+
+        private IReadOnlyList<string> GetPreviewImagePaths() =>
+            Dispatcher.UIThread.Invoke(() => (IReadOnlyList<string>)ResponsePreviewImages
+                .Select(image => _mediaStorageService.ResolveMediaPath(image.LocalPath))
+                .ToList());
 
         private void UpdateResponsesPreviewInfo()
         {

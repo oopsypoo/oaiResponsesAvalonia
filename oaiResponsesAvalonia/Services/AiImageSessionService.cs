@@ -17,7 +17,7 @@ internal sealed class AiImageSessionService
     private readonly AppConsoleService _console;
     private readonly string _logPath;
 
-    public AiImageSessionService()
+    public AiImageSessionService(Func<IReadOnlyList<string>>? previewImageProvider = null)
     {
         AppSettings settings = AppSettings.LoadSettings();
         string applicationImages = Path.GetFullPath(Path.Combine(settings.AppRoot, settings.ImagesFolder));
@@ -25,7 +25,7 @@ internal sealed class AiImageSessionService
         Directory.CreateDirectory(userImages);
 
         _logPath = Path.Combine(userImages, $"dgb-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}Z.txt");
-        _console = new AppConsoleService();
+        _console = new AppConsoleService { PreviewImageProvider = previewImageProvider };
 
         AppConsoleResult enterImages = _console.Execute("img");
         if (enterImages.Kind == "error")

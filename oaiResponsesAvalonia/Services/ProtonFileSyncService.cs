@@ -234,7 +234,27 @@ public sealed class ProtonDriveRemoteStore(string executable) : IRemoteStore
         return RunAsync(["filesystem", "trash", remotePath], log, cancellationToken);
     }
 
+    // Concurrent CLI processes race to open the CLI's own SQLite cache (PRAGMA journal_mode = WAL)
+    // and the loser exits with SQLITE_BUSY before doing any work, so retrying is safe.
     private async Task<ProtonCommandResult> RunAsync(IReadOnlyList<string> args, Action<string> log, CancellationToken cancellationToken)
+    {
+        const int MaxAttempts = 6;
+        ProtonCommandResult result = await RunOnceAsync(args, log, cancellationToken);
+        for (int attempt = 1; attempt < MaxAttempts && IsCliCacheBusy(result); attempt++)
+        {
+            log($"The Proton Drive CLI cache is busy (another CLI process is starting); retrying {attempt}/{MaxAttempts - 1}.{Environment.NewLine}");
+            await Task.Delay(TimeSpan.FromMilliseconds(300 * attempt), cancellationToken);
+            result = await RunOnceAsync(args, log, cancellationToken);
+        }
+        return result;
+    }
+
+    private static bool IsCliCacheBusy(ProtonCommandResult result) =>
+        !result.Succeeded && !string.IsNullOrEmpty(result.Output) &&
+        (result.Output.Contains("SQLITE_BUSY", StringComparison.Ordinal) ||
+         result.Output.Contains("database is locked", StringComparison.OrdinalIgnoreCase));
+
+    private async Task<ProtonCommandResult> RunOnceAsync(IReadOnlyList<string> args, Action<string> log, CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo
         {

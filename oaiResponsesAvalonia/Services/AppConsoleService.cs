@@ -523,8 +523,8 @@ internal sealed partial class AppConsoleService
         args = patterns.ToArray();
         if (args.Length == 0)
             throw new InvalidOperationException("usage: preview <image-or-pattern ...>");
-        if (_imageLocation is not ImageBrowserLocation location || _imageCurrentDirectory is null)
-            throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before using preview.");
+        if ((_imageLocation is null || _imageCurrentDirectory is null) && args.Any(p => !ImgCommandHelpers.IsPreviewReference(p)))
+            throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before using preview (or use @N preview references).");
         if (args.Any(Path.IsPathRooted))
             throw new InvalidOperationException("image paths must be relative to the selected image folder.");
 
@@ -543,7 +543,7 @@ internal sealed partial class AppConsoleService
             return $"Opening {displayedPaths.Length} image(s) in the inspector.{openOmittedMessage}";
         }
         foreach (string imagePath in displayedPaths)
-            EnsureImageNoReparsePoints(location, imagePath);
+            EnsureImageNoReparsePoints(IsUnderRoot(_applicationImagesRoot!, imagePath) ? ImageBrowserLocation.ApplicationImages : ImageBrowserLocation.UserImages, imagePath);
 
         // Tiles are only a few cells wide, so decode them at roughly 2x cell pixels instead of 320px.
         int thumbnailSize = Math.Clamp(Math.Max(previewWidth * 16, previewHeight * 32), 96, 512);
@@ -566,8 +566,8 @@ internal sealed partial class AppConsoleService
     {
         if (args.Length == 0)
             throw new InvalidOperationException("usage: info <image-pattern ...>");
-        if (_imageLocation is not ImageBrowserLocation location || _imageCurrentDirectory is null)
-            throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before using info.");
+        if ((_imageLocation is null || _imageCurrentDirectory is null) && args.Any(p => !ImgCommandHelpers.IsPreviewReference(p)))
+            throw new InvalidOperationException("select an image root with 'cd images' or 'cd user' before using info (or use @N preview references).");
         if (args.Any(Path.IsPathRooted))
             throw new InvalidOperationException("image paths must be relative to the selected image folder.");
 

@@ -135,6 +135,17 @@ public sealed class ImgConsoleWriteTests : IDisposable
     }
 
     [Fact]
+    public void PreviewReferences_WorkFromTheImgRootAndTheOtherRoot()
+    {
+        _console.PreviewImageProvider = () => [Path.Combine(_appImages, "pic.png")];
+
+        Assert.Contains("Rendering 1", Run("preview @1"));
+        Assert.Contains("Dimensions: 100", Run("info @1"));
+        Run("cd user");
+        Assert.Contains("Rendering 1", Run("preview @1"));
+    }
+
+    [Fact]
     public void PreviewReferences_RejectImagesOutsideTheImageFolders()
     {
         string outside = Path.Combine(_root, "elsewhere.png");

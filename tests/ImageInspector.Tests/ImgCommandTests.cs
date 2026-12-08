@@ -146,6 +146,18 @@ public sealed class ImgConsoleWriteTests : IDisposable
     }
 
     [Fact]
+    public void PreviewReferences_RmDeletesUserImagesButProtectsApplicationImages()
+    {
+        File.Copy(Path.Combine(_appImages, "pic.png"), Path.Combine(_userImages, "mine.png"));
+        _console.PreviewImageProvider = () => [Path.Combine(_appImages, "pic.png"), Path.Combine(_userImages, "mine.png")];
+
+        Assert.Contains("Application Images", RunError("rm @1"));
+        Run("rm @2");
+        Assert.False(File.Exists(Path.Combine(_userImages, "mine.png")));
+        Assert.True(File.Exists(Path.Combine(_appImages, "pic.png")));
+    }
+
+    [Fact]
     public void PreviewReferences_RejectImagesOutsideTheImageFolders()
     {
         string outside = Path.Combine(_root, "elsewhere.png");

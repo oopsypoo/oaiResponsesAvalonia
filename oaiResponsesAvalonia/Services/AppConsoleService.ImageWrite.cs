@@ -80,6 +80,15 @@ internal sealed partial class AppConsoleService
         var targets = new List<string>();
         foreach (string pattern in parsed.Positionals)
         {
+            if (ImgCommandHelpers.IsPreviewReference(pattern))
+            {
+                string[] referenced = ResolvePreviewReference(pattern);
+                if (referenced.FirstOrDefault(path => !IsInUserImages(path)) is { } protectedPath)
+                    throw new InvalidOperationException($"rm works only inside the User Images folder; '{Path.GetFileName(protectedPath)}' is in Application Images and cannot be deleted.");
+                targets.AddRange(referenced);
+                continue;
+            }
+
             if (!HasWildcard(pattern))
             {
                 targets.Add(ResolveUserWritePath(pattern));

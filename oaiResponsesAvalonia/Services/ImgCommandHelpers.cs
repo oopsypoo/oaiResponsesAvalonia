@@ -239,4 +239,157 @@ internal static class ImgCommandHelpers
     }
 
     private static bool PathExists(string path) => File.Exists(path) || Directory.Exists(path);
+
+    public const int MaximumAnimationCanvas = 8192;
+    public const int MaximumAnimationFrames = 300;
+
+    /// <summary>
+    /// Joins the tokens of a --frames value that the tokenizer split on spaces, e.g. "--frames [a.png, 10, 10], [b.png]"
+    /// becomes "--frames=[a.png, 10, 10], [b.png]". The value ends when every bracket is closed and no further frame follows.
+    /// </summary>
+    public static List<string> JoinFramesArgument(IReadOnlyList<string> args)
+    {
+        var result = new List<string>(args.Count);
+        for (int index = 0; index < args.Count; index++)
+        {
+            string argument = args[index];
+            bool separate = argument == "--frames";
+            if (!separate && !argument.StartsWith("--frames=", StringComparison.Ordinal))
+            {
+                result.Add(argument);
+                continue;
+            }
+
+            var value = new System.Text.StringBuilder(separate ? string.Empty : argument["--frames=".Length..]);
+            if (separate)
+            {
+                if (index + 1 >= args.Count)
+                    throw new InvalidOperationException("--frames requires a value.");
+                value.Append(args[++index]);
+            }
+
+            while (index + 1 < args.Count)
+            {
+                string text = value.ToString();
+                int depth = text.Count(c => c is '[' or '{') - text.Count(c => c is ']' or '}');
+                string next = args[index + 1];
+                bool continues = depth > 0 || text.TrimEnd().EndsWith(',') || next.StartsWith('[') || next.StartsWith(',') || next.StartsWith('}');
+                if (!continues)
+                    break;
+                value.Append(' ').Append(args[++index]);
+            }
+
+            result.Add("--frames=" + value);
+        }
+        return result;
+    }
+
+    /// <summary>Parses "[img, w, h, x, y, D, B, R], [img2, ...]" (outer braces optional). Trailing and empty fields use defaults.</summary>
+    public static IReadOnlyList<ImgAnimationFrameSpec> ParseAnimationFrames(string text)
+    {
+        string trimmed = text.Trim();
+        if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
+            trimmed = trimmed[1..^1].Trim();
+
+        var frames = new List<ImgAnimationFrameSpec>();
+        int position = 0;
+        while (position < trimmed.Length)
+        {
+            char current = trimmed[position];
+            if (char.IsWhiteSpace(current) || current == ',')
+            {
+                position++;
+                continue;
+            }
+            if (current != '[')
+                throw new InvalidOperationException($"--frames: expected '[' to start frame {frames.Count + 1} but found '{current}'. Format: [image, w, h, x, y, duration, blend, dispose], ...");
+
+            int end = trimmed.IndexOf(']', position);
+            if (end < 0)
+                throw new InvalidOperationException($"--frames: frame {frames.Count + 1} is missing its closing ']'.");
+            frames.Add(ParseAnimationFrame(trimmed[(position + 1)..end], frames.Count + 1));
+            position = end + 1;
+            if (frames.Count > MaximumAnimationFrames)
+                throw new InvalidOperationException($"--frames: an animation can have at most {MaximumAnimationFrames} frames.");
+        }
+
+        if (frames.Count < 2)
+            throw new InvalidOperationException("--frames: an animation needs at least 2 frames (use plain convert for a single image).");
+        return frames;
+    }
+
+    private static ImgAnimationFrameSpec ParseAnimationFrame(string body, int number)
+    {
+        string[] fields = body.Split(',', StringSplitOptions.TrimEntries);
+        if (fields.Length > 8)
+            throw new InvalidOperationException($"--frames: frame {number} has {fields.Length} fields; the maximum is 8 (image, w, h, x, y, duration, blend, dispose).");
+        if (fields[0].Length == 0)
+            throw new InvalidOperationException($"--frames: frame {number} needs an image name.");
+
+        string Field(int index) => index < fields.Length ? fields[index] : string.Empty;
+        int? width = ParseFrameNumber(Field(1), 1, MaximumAnimationCanvas, "width", number);
+        int? height = ParseFrameNumber(Field(2), 1, MaximumAnimationCanvas, "height", number);
+        int? x = ParseFrameNumber(Field(3), 0, MaximumAnimationCanvas, "x offset", number);
+        int? y = ParseFrameNumber(Field(4), 0, MaximumAnimationCanvas, "y offset", number);
+        int? duration = ParseFrameNumber(Field(5), 1, 60000, "duration", number);
+        if (width.HasValue != height.HasValue)
+            throw new InvalidOperationException($"--frames: frame {number} must give both width and height, or neither (neither fits the image to the canvas and centres it).");
+        if (width is null && (x.HasValue || y.HasValue))
+            throw new InvalidOperationException($"--frames: frame {number} has an offset but no width/height; give the size too.");
+
+        return new ImgAnimationFrameSpec(fields[0].Trim('"', '\''), width, height, x ?? 0, y ?? 0, duration,
+            ParseFrameBoolean(Field(6), "blend", number), ParseFrameBoolean(Field(7), "dispose", number));
+    }
+
+    private static int? ParseFrameNumber(string text, int minimum, int maximum, string name, int number)
+    {
+        if (text.Length == 0)
+            return null;
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) || value < minimum || value > maximum)
+            throw new InvalidOperationException($"--frames: frame {number} {name} must be a whole number from {minimum} to {maximum}.");
+        return value;
+    }
+
+    private static bool? ParseFrameBoolean(string text, string name, int number) => text.ToLowerInvariant() switch
+    {
+        "" => null,
+        "1" or "true" or "yes" or "on" => true,
+        "0" or "false" or "no" or "off" => false,
+        _ => throw new InvalidOperationException($"--frames: frame {number} {name} must be 0/1 or true/false.")
+    };
+
+    public static (int Width, int Height) ParseCanvasSize(string text)
+    {
+        Match match = Both.Match(text.Trim());
+        if (!match.Success ||
+            !int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int width) || width is < 1 or > MaximumAnimationCanvas ||
+            !int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int height) || height is < 1 or > MaximumAnimationCanvas)
+            throw new InvalidOperationException($"--canvas must be <width>x<height> with each side from 1 to {MaximumAnimationCanvas}, for example 480x480.");
+        return (width, height);
+    }
+
+    /// <summary>"forever", "true" or 0 loop endlessly; "false" plays through once; a number from 1 to 10000 repeats that many times.</summary>
+    public static (bool Forever, int Count) ParseLoop(string text)
+    {
+        switch (text.Trim().ToLowerInvariant())
+        {
+            case "forever" or "true" or "0":
+                return (true, 1);
+            case "false":
+                return (false, 1);
+        }
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int count) || count is < 1 or > 10000)
+            throw new InvalidOperationException("--loop must be forever, true, false, or a repeat count from 1 to 10000.");
+        return (false, count);
+    }
+
+    public static int ParseBoundedInteger(string text, int minimum, int maximum, string name)
+    {
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) || value < minimum || value > maximum)
+            throw new InvalidOperationException($"{name} must be a whole number from {minimum} to {maximum}.");
+        return value;
+    }
 }
+
+internal sealed record ImgAnimationFrameSpec(
+    string Image, int? Width, int? Height, int XOffset, int YOffset, int? DurationMilliseconds, bool? AlphaBlend, bool? DisposeAfterFrame);

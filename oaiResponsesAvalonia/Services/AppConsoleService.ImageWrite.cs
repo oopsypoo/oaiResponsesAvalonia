@@ -199,9 +199,13 @@ internal sealed partial class AppConsoleService
         return ProcessImages(sources, parsed, "rotated", null, null, _ => new ImageProcessingOptions(RotationDegrees: rightAngle ?? 0, FreeRotationDegrees: freeAngle, KeepCanvasSize: canvas == "keep"));
     }
 
+    private static readonly IReadOnlyDictionary<string, string> AnimationValueOptions = Map(
+        "--frames", "frames", "--canvas", "canvas", "--loop", "loop", "--duration", "duration", "--method", "method");
+
     private string ConvertImages(string[] args)
     {
-        ImgCommandArguments parsed = ImgCommandArguments.Parse(args, Merge(ProcessingValueOptions, "-t", "to", "--to", "to", "-s", "size", "--size", "size"), ProcessingFlags);
+        ImgCommandArguments parsed = ImgCommandArguments.Parse(ImgCommandHelpers.JoinFramesArgument(args),
+            Merge(ProcessingValueOptions, "-t", "to", "--to", "to", "-s", "size", "--size", "size", "--frames", "frames", "--canvas", "canvas", "--loop", "loop", "--duration", "duration", "--method", "method"), ProcessingFlags);
         List<string> patterns = parsed.Positionals.ToList();
         string? extension = null;
         if (parsed.Value("to") is { } toText)
@@ -214,8 +218,14 @@ internal sealed partial class AppConsoleService
         else if (parsed.Value("output") is { } outputName && Path.GetExtension(outputName).Length > 0)
             extension = ImgCommandHelpers.TryGetFormatExtension(Path.GetExtension(outputName)) ?? throw new InvalidOperationException("target format must be png, jpg, webp, bmp, or ico.");
 
+        // --frames is what switches convert from one-image-per-output to a single multi-frame animation.
+        if (parsed.Value("frames") is { } framesText)
+            return ConvertToAnimatedWebp(parsed, patterns, extension, framesText);
+        if (AnimationValueOptions.Values.FirstOrDefault(name => parsed.Value(name) is not null) is { } stray)
+            throw new InvalidOperationException($"--{stray} is only valid together with --frames (animated webp).");
+
         if (extension is null || patterns.Count == 0)
-            throw new InvalidOperationException("usage: convert <image-or-pattern ...> <png|jpg|webp|bmp|ico> [-s <ico sizes>] [-q N] [--no-transparency] [--background <colour>] [-d <dir>] [-o <name> | -b <body>] [--force]");
+            throw new InvalidOperationException("usage: convert <image-or-pattern ...> <png|jpg|webp|bmp|ico> [-s <ico sizes>] [-q N] [--no-transparency] [--background <colour>] [-d <dir>] [-o <name> | -b <body>] [--force]\n   or: convert -t webp --frames \"[image, w, h, x, y, duration, blend, dispose], ...\" [--canvas WxH] [--loop forever|N] [--duration ms] [--method 0-6] [-q N] [-o <name>]");
 
         IReadOnlyList<int>? icoSizes = null;
         if (parsed.Value("size") is { } sizeText)
@@ -227,6 +237,56 @@ internal sealed partial class AppConsoleService
 
         string[] sources = ExpandImageSources(patterns);
         return ProcessImages(sources, parsed, null, extension, icoSizes, _ => new ImageProcessingOptions());
+    }
+
+    // Mirrors the Create Animation window: same limits, same per-frame fields and the same defaults.
+    private string ConvertToAnimatedWebp(ImgCommandArguments parsed, List<string> patterns, string? extension, string framesText)
+    {
+        if (extension is not null && extension != ".webp")
+            throw new InvalidOperationException("--frames creates an animation and is only valid when converting to webp.");
+        if (patterns.Count > 0)
+            throw new InvalidOperationException("--frames lists its own images; remove the image arguments or drop --frames to convert them one by one.");
+        if (parsed.Value("size") is not null || parsed.Has("notransparency") || parsed.Has("exact") || parsed.Value("background") is not null)
+            throw new InvalidOperationException("-s, --exact, --no-transparency and --background are not available for animations.");
+
+        IReadOnlyList<ImgAnimationFrameSpec> specs = ImgCommandHelpers.ParseAnimationFrames(framesText);
+        string[] sources = specs.Select(spec =>
+        {
+            string[] matches = ExpandImageSources([spec.Image]);
+            return matches.Length == 1 ? matches[0] : throw new InvalidOperationException($"--frames: '{spec.Image}' matches {matches.Length} images; name exactly one image per frame.");
+        }).ToArray();
+
+        int defaultDuration = parsed.Value("duration") is { } durationText ? ImgCommandHelpers.ParseBoundedInteger(durationText, 1, 60000, "--duration") : 100;
+        int method = parsed.Value("method") is { } methodText ? ImgCommandHelpers.ParseBoundedInteger(methodText, 0, 6, "--method") : 4;
+        int quality = parsed.Value("quality") is { } qualityText ? ImgCommandHelpers.ParseQuality(qualityText) : 100;
+        (bool loopForever, int loopCount) = parsed.Value("loop") is { } loopText ? ImgCommandHelpers.ParseLoop(loopText) : (true, 1);
+
+        int width, height;
+        if (parsed.Value("canvas") is { } canvasText)
+            (width, height) = ImgCommandHelpers.ParseCanvasSize(canvasText);
+        else
+        {
+            ImageInfo first = Image.Identify(sources[0]);
+            double scale = 480d / Math.Max(first.Width, first.Height);
+            width = Math.Max(1, (int)Math.Round(first.Width * scale));
+            height = Math.Max(1, (int)Math.Round(first.Height * scale));
+        }
+
+        var frames = new WebpAnimationFrameInput[specs.Count];
+        for (int i = 0; i < specs.Count; i++)
+        {
+            ImgAnimationFrameSpec spec = specs[i];
+            if (spec.Width is int w && spec.Height is int h && (w + spec.XOffset > width || h + spec.YOffset > height))
+                throw new InvalidOperationException($"--frames: frame {i + 1} ({w}x{h} at {spec.XOffset},{spec.YOffset}) does not fit in the {width}x{height} canvas.");
+            frames[i] = new WebpAnimationFrameInput(sources[i], null, spec.DurationMilliseconds, spec.Width, spec.Height,
+                spec.XOffset, spec.YOffset, spec.AlphaBlend ?? false, spec.DisposeAfterFrame ?? true);
+        }
+
+        ImageOutputPlan plan = CreateOutputPlan(parsed, 1);
+        string destination = ResolveImageDestination(sources[0], sources, 1, 0, plan, "animation", ".webp", keepExtension: false, isMove: false);
+        byte[] bytes = _imageLibrary!.CreateWebpAnimationFromFrames(frames, width, height, loopForever, loopCount, method, quality, defaultDuration);
+        string written = _imageLibrary.WriteUserFile(destination, bytes, plan.Force);
+        return $"{specs.Count} frames ({width}x{height}) -> {FormatUserImagePath(written)}";
     }
 
     private string FilterImages(string[] args)

@@ -1,6 +1,7 @@
 using System.Reflection;
 using oaiResponsesAvalonia.Services;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.PixelFormats;
 
 namespace ImageInspector.Tests;
@@ -210,6 +211,54 @@ public sealed class ImgConsoleWriteTests : IDisposable
         using Image icon = Image.Load(Path.Combine(_userImages, "icons", "pic.ico"));
         Assert.Equal(2, icon.Frames.Count);
         Assert.Contains("only valid", RunError("convert pic.png png -s 32"));
+    }
+
+    [Fact]
+    public void Convert_FramesBuildsOneAnimatedWebpWithPerFrameSettings()
+    {
+        Run("cd images");
+        Run("convert -t webp --frames \"[pic.png, 40, 20, 10, 5, 250, 1, 0], [pic2.png]\" --canvas 80x40 --loop 3 --duration 70 -o anim");
+
+        string path = Path.Combine(_userImages, "anim.webp");
+        using Image<Rgba32> decoded = Image.Load<Rgba32>(path);
+        Assert.Equal((80, 40), (decoded.Width, decoded.Height));
+        Assert.Equal(2, decoded.Frames.Count);
+        Assert.Equal((ushort)3, decoded.Metadata.GetWebpMetadata().RepeatCount);
+        var first = decoded.Frames[0].Metadata.GetWebpMetadata();
+        var second = decoded.Frames[1].Metadata.GetWebpMetadata();
+        Assert.Equal((uint)250, first.FrameDelay);
+        Assert.Equal(SixLabors.ImageSharp.Formats.FrameBlendMode.Over, first.BlendMode);
+        Assert.Equal(SixLabors.ImageSharp.Formats.FrameDisposalMode.DoNotDispose, first.DisposalMode);
+        Assert.Equal((uint)70, second.FrameDelay);
+        Assert.Equal(SixLabors.ImageSharp.Formats.FrameDisposalMode.RestoreToBackground, second.DisposalMode);
+    }
+
+    [Fact]
+    public void Convert_FramesAcceptsUnquotedListAndDefaultsToForeverLoop()
+    {
+        Run("cd images");
+        Run("convert -t webp --frames {[pic.png], [pic2.png, 50, 20]} -o loose");
+
+        using Image<Rgba32> decoded = Image.Load<Rgba32>(Path.Combine(_userImages, "loose.webp"));
+        Assert.Equal(2, decoded.Frames.Count);
+        Assert.Equal((ushort)0, decoded.Metadata.GetWebpMetadata().RepeatCount);
+        Assert.Equal((480, 192), (decoded.Width, decoded.Height));
+    }
+
+    [Theory]
+    [InlineData("convert -t png --frames \"[pic.png],[pic2.png]\"", "only valid when converting to webp")]
+    [InlineData("convert pic.png -t webp --frames \"[pic.png],[pic2.png]\"", "lists its own images")]
+    [InlineData("convert -t webp --frames \"[pic.png]\"", "at least 2 frames")]
+    [InlineData("convert -t webp --frames \"[pic.png,10],[pic2.png]\"", "both width and height")]
+    [InlineData("convert -t webp --frames \"[pic.png,,,5,5],[pic2.png]\"", "offset but no width")]
+    [InlineData("convert -t webp --frames \"[pic.png,50,20,40,0],[pic2.png]\" --canvas 80x40", "does not fit")]
+    [InlineData("convert -t webp --frames \"[*.png],[pic2.png]\"", "name exactly one image")]
+    [InlineData("convert -t webp --frames \"[pic.png],[pic2.png]\" --loop x", "--loop must be")]
+    [InlineData("convert pic.png webp --canvas 80x40", "only valid together with --frames")]
+    public void Convert_FramesRejectsInvalidInput(string command, string expected)
+    {
+        Run("cd images");
+        Assert.Contains(expected, RunError(command));
     }
 
     [Fact]

@@ -131,7 +131,31 @@
                             <ComboBoxItem Content="Sharpen" Tag="Sharpen" />
                             <ComboBoxItem Content="Brightness" Tag="Brightness" />
                             <ComboBoxItem Content="Contrast" Tag="Contrast" />
+                            <ComboBoxItem Content="Red channel" Tag="Red" />
+                            <ComboBoxItem Content="Green channel" Tag="Green" />
+                            <ComboBoxItem Content="Blue channel" Tag="Blue" />
+                            <ComboBoxItem Content="Channel mixer" Tag="Mixer" />
                         </ComboBox>
+                        <StackPanel x:Name="MixerPanel" IsVisible="False" Spacing="3">
+                            <TextBlock Text="Each row builds an output channel from the input R, G, B." FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+                            <Grid ColumnDefinitions="Auto,*,*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="4" RowSpacing="4">
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="in R" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="in G" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Row="0" Grid.Column="3" Text="in B" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="out R" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="out G" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="out B" VerticalAlignment="Center" />
+                                <NumericUpDown x:Name="Mix00" ValueChanged="MixerValue_Changed" Grid.Row="1" Grid.Column="1" Value="1" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                                <NumericUpDown x:Name="Mix01" ValueChanged="MixerValue_Changed" Grid.Row="1" Grid.Column="2" Value="0" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                                <NumericUpDown x:Name="Mix02" ValueChanged="MixerValue_Changed" Grid.Row="1" Grid.Column="3" Value="0" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                                <NumericUpDown x:Name="Mix10" ValueChanged="MixerValue_Changed" Grid.Row="2" Grid.Column="1" Value="0" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                                <NumericUpDown x:Name="Mix11" ValueChanged="MixerValue_Changed" Grid.Row="2" Grid.Column="2" Value="1" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                                <NumericUpDown x:Name="Mix12" ValueChanged="MixerValue_Changed" Grid.Row="2" Grid.Column="3" Value="0" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                                <NumericUpDown x:Name="Mix20" ValueChanged="MixerValue_Changed" Grid.Row="3" Grid.Column="1" Value="0" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                                <NumericUpDown x:Name="Mix21" ValueChanged="MixerValue_Changed" Grid.Row="3" Grid.Column="2" Value="0" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                                <NumericUpDown x:Name="Mix22" ValueChanged="MixerValue_Changed" Grid.Row="3" Grid.Column="3" Value="1" Minimum="-10" Maximum="10" Increment="0.1" FormatString="0.0#" />
+                            </Grid>
+                        </StackPanel>
                         <StackPanel x:Name="FilterAmountPanel" IsVisible="False" Spacing="3">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock x:Name="FilterAmountDescription" Grid.Column="0" VerticalAlignment="Center" Text="Amount" />

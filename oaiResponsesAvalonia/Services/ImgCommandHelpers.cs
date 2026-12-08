@@ -67,7 +67,7 @@ internal static class ImgCommandHelpers
 {
     public const int MaximumBatchFiles = 200;
     public const int MaximumDimension = 16384;
-    public static readonly string[] FilterNames = ["grayscale", "sepia", "invert", "blur", "sharpen", "brightness", "contrast"];
+    public static readonly string[] FilterNames = ["grayscale", "sepia", "invert", "blur", "sharpen", "brightness", "contrast", "red", "green", "blue", "mixer"];
 
     private static readonly Regex SingleSide = new(@"^([WwHh])=(\d+)$", RegexOptions.Compiled);
     private static readonly Regex Both = new(@"^(\d+)[xX](\d+)$", RegexOptions.Compiled);
@@ -76,6 +76,18 @@ internal static class ImgCommandHelpers
     private static readonly Regex PreviewReference = new(@"^@(?:(\d+)(?:-(\d+))?|all)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public static bool IsPreviewReference(string token) => PreviewReference.IsMatch(token);
+
+    public static float[] ParseChannelMatrix(string text)
+    {
+        string[] parts = text.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries);
+        var values = new float[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (!float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out values[i]) || !(Math.Abs(values[i]) <= 10f))
+                throw new InvalidOperationException($"invalid matrix value '{parts[i]}'; use numbers between -10 and 10.");
+        }
+        return values.Length == 9 ? values : throw new InvalidOperationException($"the matrix needs exactly 9 values (R'=a,b,c G'=d,e,f B'=g,h,i); got {values.Length}.");
+    }
 
     // Maps @N, @N-M or @all onto zero-based positions in the preview panel list.
     public static int[] ParsePreviewReference(string token, int count)

@@ -53,6 +53,7 @@ public partial class ImageGalleryWindow : Window
     private bool _showingProcessedPreview;
     private bool _cropApplied;
     private int _previewUpdateVersion;
+    private int _pendingPreviewVersion;
     private Border? _cropSelectionVisual;
     private readonly System.Collections.Generic.List<Border> _cropHandles = new();
 
@@ -918,31 +919,39 @@ public partial class ImageGalleryWindow : Window
             return;
 
         UpdateFilterAmountControls();
+        PendingFilterControl_Changed();
     }
 
     private void UpdateFilterAmountControls()
     {
         string filter = SelectedTag(FilterPicker, "None");
-        bool adjustable = filter is "Blur" or "Sharpen" or "Brightness" or "Contrast";
+        MixerPanel.IsVisible = filter == "Mixer";
+        bool adjustable = filter is "Blur" or "Sharpen" or "Brightness" or "Contrast" or "Red" or "Green" or "Blue";
         FilterAmountPanel.IsVisible = adjustable;
         if (!adjustable)
             return;
 
-        bool tonal = filter is "Brightness" or "Contrast";
-        FilterAmountSlider.Minimum = tonal ? 0.1 : 1;
+        bool channel = filter is "Red" or "Green" or "Blue";
+        bool tonal = filter is "Brightness" or "Contrast" || channel;
+        FilterAmountSlider.Minimum = channel ? 0 : tonal ? 0.1 : 1;
         FilterAmountSlider.Maximum = tonal ? 10 : 50;
         FilterAmountSlider.TickFrequency = tonal ? 0.1 : 1;
         FilterAmountSlider.IsSnapToTickEnabled = !tonal;
-        FilterAmountSlider.Value = tonal ? 1.2 : 3;
+        FilterAmountSlider.Value = channel ? 1 : tonal ? 1.2 : 3;
         FilterAmountDescription.Text = $"{filter} amount";
-        FilterAmountHint.Text = tonal
+        FilterAmountHint.Text = channel
+            ? "Range: 0 to 10; 1 means unchanged, 0 removes the channel."
+            : tonal
             ? "Range: greater than 0 to 10; 1 means unchanged."
             : "Range: 1 to 50; default is 3.";
         UpdateFilterAmountValue();
     }
 
-    private void FilterAmountSlider_ValueChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e) =>
+    private void FilterAmountSlider_ValueChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
         UpdateFilterAmountValue();
+        PendingFilterControl_Changed();
+    }
 
     private void UpdateFilterAmountValue() =>
         FilterAmountValue.Text = FilterAmountSlider.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
@@ -956,15 +965,12 @@ public partial class ImageGalleryWindow : Window
             return;
         }
 
-        float? amount = filter is "Blur" or "Sharpen" or "Brightness" or "Contrast"
-            ? (float)FilterAmountSlider.Value
-            : null;
-        _filterSteps.Add(new ImageFilterStep(filter, amount));
-        _appliedFilterDescriptions.Add(amount is float value ? $"{_filterSteps.Count}. {filter} — {value:0.0}" : $"{_filterSteps.Count}. {filter}");
-        bool filterToolWasEnabled = FilterToolCheckBox.IsChecked == true;
+        ImageFilterStep step = ReadPendingFilterStep()!;
+        _filterSteps.Add(step);
+        _appliedFilterDescriptions.Add(DescribeFilterStep(_filterSteps.Count, step));
         FilterToolCheckBox.IsChecked = true;
-        if (filterToolWasEnabled)
-            _ = UpdateEditorPreviewAsync();
+        // Resetting the picker clears the pending preview; its change handler refreshes the preview with the new stack.
+        FilterPicker.SelectedIndex = 0;
     }
 
     private void UndoFilterButton_Click(object? sender, RoutedEventArgs e)
@@ -988,11 +994,21 @@ public partial class ImageGalleryWindow : Window
     {
         for (int i = 0; i < _appliedFilterDescriptions.Count; i++)
         {
-            ImageFilterStep step = _filterSteps[i];
-            _appliedFilterDescriptions[i] = step.Amount is float amount
-                ? $"{i + 1}. {step.Filter} — {amount:0.0}"
-                : $"{i + 1}. {step.Filter}";
+            _appliedFilterDescriptions[i] = DescribeFilterStep(i + 1, _filterSteps[i]);
         }
+    }
+
+    private float[] ReadMixerMatrix()
+    {
+        Avalonia.Controls.NumericUpDown[] boxes = [Mix00, Mix01, Mix02, Mix10, Mix11, Mix12, Mix20, Mix21, Mix22];
+        return boxes.Select(box => (float)(box.Value ?? 0m)).ToArray();
+    }
+
+    private static string DescribeFilterStep(int number, ImageFilterStep step)
+    {
+        if (step.Matrix is { Length: 9 } m)
+            return FormattableString.Invariant($"{number}. Mixer — R'[{m[0]:0.##} {m[1]:0.##} {m[2]:0.##}] G'[{m[3]:0.##} {m[4]:0.##} {m[5]:0.##}] B'[{m[6]:0.##} {m[7]:0.##} {m[8]:0.##}]");
+        return step.Amount is float amount ? $"{number}. {step.Filter} — {amount:0.0}" : $"{number}. {step.Filter}";
     }
 
     private void ProcessingPicker_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
@@ -1102,7 +1118,7 @@ public partial class ImageGalleryWindow : Window
             int updateVersion = ++_previewUpdateVersion;
             string sourcePath = _selectedImagePath;
             StatusText.Text = "Updating preview…";
-            var options = ReadProcessingOptions();
+            var options = ReadProcessingOptions(includePendingFilter: true);
             bool hasOperations = options.CropX.HasValue || options.ResizeWidth.HasValue || options.ResizeHeight.HasValue ||
                 options.RotationDegrees != 0 || options.FreeRotationDegrees is double angle && angle != 0 ||
                 !string.Equals(options.Filter, "None", StringComparison.OrdinalIgnoreCase) ||
@@ -1122,7 +1138,36 @@ public partial class ImageGalleryWindow : Window
         catch (Exception ex) { StatusText.Text = $"Could not update preview: {ex.Message}"; }
     }
 
-    private ImageProcessingOptions ReadProcessingOptions()
+    private ImageFilterStep? ReadPendingFilterStep()
+    {
+        string filter = SelectedTag(FilterPicker, "None");
+        if (filter == "None")
+            return null;
+        float? amount = filter is "Blur" or "Sharpen" or "Brightness" or "Contrast" or "Red" or "Green" or "Blue"
+            ? (float)FilterAmountSlider.Value
+            : null;
+        return new ImageFilterStep(filter, amount, filter == "Mixer" ? ReadMixerMatrix() : null);
+    }
+
+    private void PendingFilterControl_Changed()
+    {
+        if (_initializing || FilterToolCheckBox.IsChecked != true || EditorPanel?.IsVisible != true)
+            return;
+        _ = UpdateEditorPreviewDebouncedAsync();
+    }
+
+    private async Task UpdateEditorPreviewDebouncedAsync()
+    {
+        int version = ++_pendingPreviewVersion;
+        await Task.Delay(120);
+        if (version == _pendingPreviewVersion)
+            await UpdateEditorPreviewAsync();
+    }
+
+    private void MixerValue_Changed(object? sender, NumericUpDownValueChangedEventArgs e) =>
+        PendingFilterControl_Changed();
+
+    private ImageProcessingOptions ReadProcessingOptions(bool includePendingFilter = false)
     {
         int? cropX = CropToolCheckBox.IsChecked == true && _cropApplied && _cropSelection is Rect crop ? (int)crop.X : null;
         int? cropY = CropToolCheckBox.IsChecked == true && _cropApplied && _cropSelection is Rect cropYValue ? (int)cropYValue.Y : null;
@@ -1139,9 +1184,14 @@ public partial class ImageGalleryWindow : Window
             throw new ArgumentException("Enter both resize dimensions when Keep aspect ratio is turned off.");
         double? freeRotation = RotationToolCheckBox.IsChecked == true ? RotationAngleSlider.Value : null;
         bool keepCanvasSize = RotationToolCheckBox.IsChecked == true && KeepCanvasSizeCheckBox.IsChecked == true;
-        ImageFilterStep[] filterSteps = FilterToolCheckBox.IsChecked == true
-            ? _filterSteps.ToArray()
-            : Array.Empty<ImageFilterStep>();
+        var stepList = new System.Collections.Generic.List<ImageFilterStep>();
+        if (FilterToolCheckBox.IsChecked == true)
+        {
+            stepList.AddRange(_filterSteps);
+            if (includePendingFilter && ReadPendingFilterStep() is { } pending)
+                stepList.Add(pending);
+        }
+        ImageFilterStep[] filterSteps = stepList.ToArray();
         return new ImageProcessingOptions(cropX, cropY, cropWidth, cropHeight, resizeWidth, resizeHeight,
             KeepAspectCheckBox.IsChecked == true, 0, "None", FreeRotationDegrees: freeRotation,
             KeepCanvasSize: keepCanvasSize, FilterSteps: filterSteps);

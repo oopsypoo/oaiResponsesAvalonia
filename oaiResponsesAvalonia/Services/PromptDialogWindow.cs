@@ -26,12 +26,19 @@ namespace oaiResponsesAvalonia.Services
                 Foreground = GetSeverityBrush(severity),
                 Margin = new Thickness(0, 0, 0, 8)
             });
-            content.Children.Add(new TextBlock
+            // Long messages (for example CLI output) scroll so the buttons always stay visible.
+            content.Children.Add(new ScrollViewer
             {
-                Text = message,
-                TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 600,
-                Margin = new Thickness(0, 0, 0, 20)
+                MaxHeight = 320,
+                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                Margin = new Thickness(0, 0, 0, 20),
+                Content = new TextBlock
+                {
+                    Text = message,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 600
+                }
             });
 
             var buttons = new StackPanel

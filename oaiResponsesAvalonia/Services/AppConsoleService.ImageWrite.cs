@@ -291,7 +291,7 @@ internal sealed partial class AppConsoleService
 
     private string FilterImages(string[] args)
     {
-        ImgCommandArguments parsed = ImgCommandArguments.Parse(args, Merge(ProcessingValueOptions, "-n", "amount", "--amount", "amount"), ProcessingFlags);
+        ImgCommandArguments parsed = ImgCommandArguments.Parse(args, Merge(ProcessingValueOptions, "-n", "amount", "--amount", "amount", "-m", "matrix", "--matrix", "matrix"), ProcessingFlags);
         string usage = $"usage: filter <{string.Join("|", ImgCommandHelpers.FilterNames)}> <image-or-pattern ...> [-n <amount>] [-d <dir>] [-o <name> | -b <body>] [-q N] [--no-transparency] [--background <colour>] [--force]";
         if (parsed.Positionals.Count < 2)
             throw new InvalidOperationException(usage);
@@ -303,16 +303,25 @@ internal sealed partial class AppConsoleService
         float? amount = null;
         if (parsed.Value("amount") is { } amountText)
         {
-            if (filter is "grayscale" or "sepia" or "invert")
+            if (filter is "grayscale" or "sepia" or "invert" or "mixer")
                 throw new InvalidOperationException($"{filter} has no adjustable amount.");
             float maximum = filter is "blur" or "sharpen" ? 50f : 10f;
-            if (!float.TryParse(amountText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value) || !(value > 0f && value <= maximum))
-                throw new InvalidOperationException($"amount must be greater than 0 and at most {maximum:0} (brightness/contrast: 1 = unchanged; blur/sharpen: strength).");
+            bool channel = filter is "red" or "green" or "blue";
+            if (!float.TryParse(amountText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value) || !(channel ? value >= 0f : value > 0f) || value > maximum)
+                throw new InvalidOperationException($"amount must be {(channel ? "0" : "greater than 0")} to {maximum:0} (brightness/contrast/red/green/blue: 1 = unchanged; blur/sharpen: strength).");
             amount = value;
         }
 
+        float[]? matrix = null;
+        if (filter == "mixer")
+        {
+            matrix = ImgCommandHelpers.ParseChannelMatrix(parsed.Value("matrix") ?? throw new InvalidOperationException("mixer needs -m <9 numbers>: R'=a,b,c  G'=d,e,f  B'=g,h,i (e.g. -m 0,1,0,1,0,0,0,0,1 swaps red and green)."));
+        }
+        else if (parsed.Value("matrix") is not null)
+            throw new InvalidOperationException("--matrix only applies to the mixer filter.");
+
         string[] sources = ExpandImageSources(parsed.Positionals.Skip(1));
-        return ProcessImages(sources, parsed, filter, null, null, _ => new ImageProcessingOptions(Filter: filter, FilterAmount: amount));
+        return ProcessImages(sources, parsed, filter, null, null, _ => new ImageProcessingOptions(Filter: filter, FilterAmount: amount, FilterMatrix: matrix));
     }
 
     private string ProcessImages(string[] sources, ImgCommandArguments parsed, string? suffix, string? targetExtension, IReadOnlyList<int>? icoSizes, Func<string, ImageProcessingOptions> optionsFor)

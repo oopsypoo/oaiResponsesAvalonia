@@ -52,7 +52,8 @@ public sealed record WebpAnimationFrameInput(
     bool AlphaBlend = false,
     bool DisposeAfterFrame = true);
 
-public sealed record ImageFilterStep(string Filter, float? Amount = null);
+// Matrix is row-major 3x3 (used by the "mixer" filter): output R, G, B each as a weighted sum of input R, G, B.
+public sealed record ImageFilterStep(string Filter, float? Amount = null, float[]? Matrix = null);
 
 public sealed record ImageProcessingOptions(
     int? CropX = null,
@@ -67,7 +68,8 @@ public sealed record ImageProcessingOptions(
     double? FreeRotationDegrees = null,
     float? FilterAmount = null,
     bool KeepCanvasSize = false,
-    IReadOnlyList<ImageFilterStep>? FilterSteps = null);
+    IReadOnlyList<ImageFilterStep>? FilterSteps = null,
+    float[]? FilterMatrix = null);
 
 /// <summary>
 /// Shared image operations for the gallery/editor and the planned img terminal context.
@@ -616,11 +618,11 @@ public sealed class ImageLibraryService
                 }
             }
 
-            ApplyFilter(image, options.Filter, options.FilterAmount);
+            ApplyFilter(image, options.Filter, options.FilterAmount, options.FilterMatrix);
             if (options.FilterSteps is not null)
             {
                 foreach (ImageFilterStep step in options.FilterSteps)
-                    ApplyFilter(image, step.Filter, step.Amount);
+                    ApplyFilter(image, step.Filter, step.Amount, step.Matrix);
             }
             return image;
         }
@@ -631,7 +633,7 @@ public sealed class ImageLibraryService
         }
     }
 
-    private static void ApplyFilter(Image<Rgba32> image, string filter, float? amount)
+    private static void ApplyFilter(Image<Rgba32> image, string filter, float? amount, float[]? matrix = null)
     {
         if (string.Equals(filter, "None", StringComparison.OrdinalIgnoreCase))
             return;
@@ -642,6 +644,12 @@ public sealed class ImageLibraryService
             case "sharpen": image.Mutate(context => context.GaussianSharpen(amount ?? 3f)); return;
             case "brightness": image.Mutate(context => context.Brightness(amount ?? 1.2f)); return;
             case "contrast": image.Mutate(context => context.Contrast(amount ?? 1.2f)); return;
+            case "mixer":
+                ApplyChannelMixer(image, matrix ?? throw new ArgumentException("The mixer filter needs a 3x3 matrix."));
+                return;
+            case "red" or "green" or "blue":
+                ApplyChannelGain(image, filter.ToLowerInvariant(), amount ?? 1f);
+                return;
         }
 
         image.ProcessPixelRows(accessor =>
@@ -670,6 +678,50 @@ public sealed class ImageLibraryService
                             break;
                         default: throw new ArgumentException($"The filter '{filter}' is not supported.");
                     }
+                }
+            }
+        });
+    }
+
+    private static void ApplyChannelMixer(Image<Rgba32> image, float[] m)
+    {
+        if (m.Length != 9)
+            throw new ArgumentException("The channel mixer matrix must have 9 values.");
+
+        image.ProcessPixelRows(accessor =>
+        {
+            for (int y = 0; y < accessor.Height; y++)
+            {
+                Span<Rgba32> row = accessor.GetRowSpan(y);
+                for (int x = 0; x < row.Length; x++)
+                {
+                    Rgba32 p = row[x];
+                    row[x] = new Rgba32(
+                        ClampByte(m[0] * p.R + m[1] * p.G + m[2] * p.B),
+                        ClampByte(m[3] * p.R + m[4] * p.G + m[5] * p.B),
+                        ClampByte(m[6] * p.R + m[7] * p.G + m[8] * p.B), p.A);
+                }
+            }
+        });
+    }
+
+    private static void ApplyChannelGain(Image<Rgba32> image, string channel, float gain)
+    {
+        image.ProcessPixelRows(accessor =>
+        {
+            for (int y = 0; y < accessor.Height; y++)
+            {
+                Span<Rgba32> row = accessor.GetRowSpan(y);
+                for (int x = 0; x < row.Length; x++)
+                {
+                    Rgba32 pixel = row[x];
+                    switch (channel)
+                    {
+                        case "red": pixel.R = ClampByte(pixel.R * gain); break;
+                        case "green": pixel.G = ClampByte(pixel.G * gain); break;
+                        default: pixel.B = ClampByte(pixel.B * gain); break;
+                    }
+                    row[x] = pixel;
                 }
             }
         });

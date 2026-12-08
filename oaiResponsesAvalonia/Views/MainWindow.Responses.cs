@@ -199,7 +199,10 @@ namespace oaiResponsesAvalonia.Views
             });
             _responsesClient = new Responses(OpenAPIKey)
             {
-                CustomWebSearchService = customSearchService
+                CustomWebSearchService = customSearchService,
+                PreviewImagePathsProvider = () => Dispatcher.UIThread.Invoke(() => (IReadOnlyList<string>)ResponsePreviewImages
+                    .Select(image => _mediaStorageService.ResolveMediaPath(image.LocalPath))
+                    .ToList())
             };
             ApplyWebSearchSettingsToClient();
 

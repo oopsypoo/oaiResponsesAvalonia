@@ -116,6 +116,35 @@ public sealed class ImgConsoleWriteTests : IDisposable
     }
 
     [Fact]
+    public void PreviewReferences_ResolveFromPanelWithoutChoosingARoot()
+    {
+        _console.PreviewImageProvider = () => [Path.Combine(_appImages, "pic.png"), Path.Combine(_appImages, "pic2.png")];
+
+        Assert.Contains("@2  pic2.png  (Application Images)", Run("ls @"));
+        Run("resize @2 -s W=50");
+        Assert.True(File.Exists(Path.Combine(_userImages, "pic2_resized.png")));
+
+        Run("cp @1 @2 -d from-panel");
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(_userImages, "from-panel")).Length);
+
+        Run("cd images");
+        Run("cp @all -b shot");
+        Assert.True(File.Exists(Path.Combine(_userImages, "shot_02.png")));
+
+        Assert.Contains("out of range", RunError("info @3"));
+    }
+
+    [Fact]
+    public void PreviewReferences_RejectImagesOutsideTheImageFolders()
+    {
+        string outside = Path.Combine(_root, "elsewhere.png");
+        File.Copy(Path.Combine(_appImages, "pic.png"), outside);
+        _console.PreviewImageProvider = () => [outside];
+
+        Assert.Contains("outside the image folders", RunError("cp @1"));
+    }
+
+    [Fact]
     public void Resize_WritesToUserImagesKeepsAspectAndAutoNumbers()
     {
         Run("cd images");

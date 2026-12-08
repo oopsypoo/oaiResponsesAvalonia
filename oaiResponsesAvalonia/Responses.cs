@@ -28,6 +28,7 @@ namespace oaiResponsesAvalonia
         public bool ConversationActive => !string.IsNullOrEmpty(LastResponseId);
         public HashSet<string> ActiveTools { get; } = new();
         public string WebSearchContextSize { get; set; } = "medium";
+        public Func<IReadOnlyList<string>>? PreviewImagePathsProvider { get; set; }
         public string CustomWebSearchContextSize { get; set; } = "medium";
         public string CustomSearchProvider { get; set; } = "brave";
         public string ReputationProvider { get; set; } = "google-safe-browsing";
@@ -168,7 +169,7 @@ namespace oaiResponsesAvalonia
 
             if (ActiveTools.Contains(ResponseToolKeys.AiImageSession))
             {
-                baseInstructions += "\n\nWhen image work is requested, use img_command. Start by calling command='help' and inspect its output, including boundaries and options. Issue one command per tool call, use command-specific -h where needed, and stay within the image-context commands; this is not a shell. The session starts in img with the working directory set to user. Report created output paths and any errors.";
+                baseInstructions += "\n\nWhen image work is requested, use img_command. Start by calling command='help' and inspect its output, including boundaries and options. Issue one command per tool call, use command-specific -h where needed, and stay within the image-context commands; this is not a shell. The session starts in img with the working directory set to user. Images shown in the preview panel can be referenced as @1, @2, @1-3 or @all (run 'ls @' to see the numbered list). Report created output paths and any errors.";
             }
 
             if (developerToolsOptions == null || !developerToolsOptions.Enabled)
@@ -328,7 +329,7 @@ namespace oaiResponsesAvalonia
                         type = "object",
                         properties = new
                         {
-                            command = new { type = "string", description = "One img-context command, for example 'help', 'ls', 'info photo.png', 'convert photo.png --format webp', or 'resize photo.png --width 800'. No shell chaining or pipelines." }
+                            command = new { type = "string", description = "One img-context command, for example 'help', 'ls', 'ls @', 'info photo.png', 'convert photo.png webp', or 'resize @1 -s W=800'. No shell chaining or pipelines." }
                         },
                         required = new[] { "command" },
                         additionalProperties = false
@@ -818,7 +819,7 @@ namespace oaiResponsesAvalonia
                 guard,
                 new DotNetCliService(),
                 processManager);
-            AiImageSessionService? aiImageSessionService = aiImageSessionActive ? new AiImageSessionService() : null;
+            AiImageSessionService? aiImageSessionService = aiImageSessionActive ? new AiImageSessionService(PreviewImagePathsProvider) : null;
             var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService);
 
             // Stateless: the running input holds the full context, including the model's own output items.

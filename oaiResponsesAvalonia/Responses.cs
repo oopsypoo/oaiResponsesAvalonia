@@ -329,7 +329,7 @@ namespace oaiResponsesAvalonia
                         type = "object",
                         properties = new
                         {
-                            command = new { type = "string", description = "One img-context command, for example 'help', 'ls', 'ls @', 'info photo.png', 'convert photo.png webp', 'svgwebp --svg ...', 'svgpng --svg ...', or 'resize @1 -s W=800'. No shell chaining or pipelines." }
+                            command = new { type = "string", description = "One img-context command, for example 'help', 'ls', 'info photo.png', 'convert photo.png webp', or 'resize @1 -s W=800'. For SVG rendering use svgpng/svgwebp with all options first, then '--svg-raw ' followed by the complete unquoted SVG markup as the final command text (do not wrap SVG in quotes; this preserves its XML quotes and apostrophes). No shell chaining or pipelines." }
                         },
                         required = new[] { "command" },
                         additionalProperties = false

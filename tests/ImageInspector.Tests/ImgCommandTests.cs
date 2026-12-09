@@ -140,6 +140,12 @@ public sealed class ImgConsoleWriteTests : IDisposable
 
         Assert.NotEqual("error", result.Kind);
         Assert.Contains("Rendered static SVG at 256x256 with transparency", result.Output);
+        Assert.Contains("SVG diagnostics:", result.Output);
+        string diagnosticPath = result.Output.Split("SVG diagnostics:", StringSplitOptions.None)[^1].Trim();
+        Assert.True(File.Exists(Path.Combine(diagnosticPath, "diagnostics.txt")));
+        Assert.True(File.Exists(Path.Combine(diagnosticPath, "original.svg")));
+        Assert.True(File.Exists(Path.Combine(diagnosticPath, "main-skia-input.svg")));
+        Assert.True(File.Exists(Path.Combine(diagnosticPath, "rendered.png")));
         string outputPath = Path.Combine(_userImages, "inline-ring.png");
         Assert.True(File.Exists(outputPath));
         Assert.Single(Directory.GetFiles(_userImages));
@@ -148,6 +154,20 @@ public sealed class ImgConsoleWriteTests : IDisposable
         Assert.Equal(256, decoded.Height);
         Assert.Equal((byte)0, decoded[0, 0].A);
         Assert.True(decoded[128, 128].A > 0);
+    }
+
+    [Fact]
+    public void SvgPngCommand_RawSvgTailPreservesBothQuoteStyles()
+    {
+        const string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect x='4' y='4' width='24' height='24' fill=\"#ff0000\"/></svg>";
+        AppConsoleResult result = _console.Execute($"svgpng -o raw-quotes.png --svg-raw {svg}");
+
+        Assert.NotEqual("error", result.Kind);
+        using Image<Rgba32> decoded = Image.Load<Rgba32>(Path.Combine(_userImages, "raw-quotes.png"));
+        Assert.Equal(256, decoded.Width);
+        Assert.True(decoded[128, 128].R > 200);
+        string diagnosticPath = result.Output.Split("SVG diagnostics:", StringSplitOptions.None)[^1].Trim();
+        Assert.Equal(svg, File.ReadAllText(Path.Combine(diagnosticPath, "original.svg")));
     }
 
     [Fact]

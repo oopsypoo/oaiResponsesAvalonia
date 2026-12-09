@@ -251,9 +251,9 @@ internal sealed partial class AppConsoleService
             "svg-animation.svg", ["svg-animation.svg"], 1, 0, plan, null, ".webp", keepExtension: false, isMove: false);
         byte[] webpBytes = SvgWebpAnimationService.Create(
             svgMarkup, width, height, frameCount, duration, minimumWidth, loopForever, loopCount,
-            method, quality, _imageLibrary!);
+            method, quality, _imageLibrary!, out string diagnosticPath);
         string written = _imageLibrary!.WriteUserFile(destination, webpBytes, plan.Force);
-        return $"Rendered {frameCount} SVG frames at {width}x{height}, {duration} ms per frame, loop={(loopForever ? "forever" : loopCount)} -> {FormatUserImagePath(written)}";
+        return $"Rendered {frameCount} SVG frames at {width}x{height}, {duration} ms per frame, loop={(loopForever ? "forever" : loopCount)} -> {FormatUserImagePath(written)}; SVG diagnostics: {diagnosticPath}";
     }
 
     private static readonly IReadOnlyDictionary<string, string> SvgPngValueOptions = Merge(
@@ -276,9 +276,9 @@ internal sealed partial class AppConsoleService
         ImageOutputPlan plan = CreateOutputPlan(parsed, 1);
         string destination = ResolveImageDestination(
             "svg-image.svg", ["svg-image.svg"], 1, 0, plan, null, ".png", keepExtension: false, isMove: false);
-        byte[] pngBytes = SvgWebpAnimationService.RenderStaticPng(svgMarkup, width, height);
+        byte[] pngBytes = SvgWebpAnimationService.RenderStaticPng(svgMarkup, width, height, out string diagnosticPath);
         string written = _imageLibrary!.WriteUserFile(destination, pngBytes, plan.Force);
-        return $"Rendered static SVG at {width}x{height} with transparency -> {FormatUserImagePath(written)}";
+        return $"Rendered static SVG at {width}x{height} with transparency -> {FormatUserImagePath(written)}; SVG diagnostics: {diagnosticPath}";
     }
 
     private string ConvertImages(string[] args)

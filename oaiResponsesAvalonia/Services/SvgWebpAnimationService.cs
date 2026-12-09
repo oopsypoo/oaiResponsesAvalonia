@@ -18,25 +18,45 @@ internal static class SvgWebpAnimationService
 {
     private const int MaximumSvgCharacters = 2_000_000;
 
-    public static byte[] RenderStaticPng(string svgMarkup, int width, int height)
+    public static byte[] RenderStaticPng(string svgMarkup, int width, int height) =>
+        RenderStaticPng(svgMarkup, width, height, out _);
+
+    public static byte[] RenderStaticPng(string svgMarkup, int width, int height, out string diagnosticPath)
     {
-        if (string.IsNullOrWhiteSpace(svgMarkup) || svgMarkup.Length > MaximumSvgCharacters)
-            throw new ArgumentException($"SVG markup must contain 1 to {MaximumSvgCharacters:N0} characters.", nameof(svgMarkup));
-        if (width is < 1 or > 8192 || height is < 1 or > 8192 || (long)width * height > 50_000_000)
-            throw new ArgumentOutOfRangeException(nameof(width), "The output dimensions are invalid or exceed the 50-million pixel limit.");
+        using var diagnostics = new SvgRenderDiagnosticSession("svgpng", svgMarkup);
+        diagnosticPath = diagnostics.DirectoryPath;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(svgMarkup) || svgMarkup.Length > MaximumSvgCharacters)
+                throw new ArgumentException($"SVG markup must contain 1 to {MaximumSvgCharacters:N0} characters.", nameof(svgMarkup));
+            if (width is < 1 or > 8192 || height is < 1 or > 8192 || (long)width * height > 50_000_000)
+                throw new ArgumentOutOfRangeException(nameof(width), "The output dimensions are invalid or exceed the 50-million pixel limit.");
 
-        ValidateSvgDocument(svgMarkup);
-        svgMarkup = RasterizeEmbeddedSvgImages(svgMarkup, 0);
-        using var svg = new SKSvg();
-        using var svgStream = new MemoryStream(Encoding.UTF8.GetBytes(svgMarkup), writable: false);
-        svg.Load(svgStream);
-        SKPicture picture = svg.Picture ?? throw new InvalidDataException("The SVG renderer did not produce a drawing.");
-        SKRect sourceBounds = picture.CullRect;
-        if (sourceBounds.Width <= 0 || sourceBounds.Height <= 0)
-            throw new InvalidDataException("The SVG has no drawable area.");
+            diagnostics.WriteLine($"Requested output: {width}x{height}; transparency enabled.");
+            ValidateSvgDocument(svgMarkup);
+            svgMarkup = RasterizeEmbeddedSvgImages(svgMarkup, 0, diagnostics);
+            diagnostics.WriteMarkup("main-skia-input.svg", svgMarkup);
+            using var svg = new SKSvg();
+            using var svgStream = new MemoryStream(Encoding.UTF8.GetBytes(svgMarkup), writable: false);
+            svg.Load(svgStream);
+            SKPicture picture = svg.Picture ?? throw new InvalidDataException("The SVG renderer did not produce a drawing.");
+            SKRect sourceBounds = picture.CullRect;
+            diagnostics.WriteLine($"Main SVG loaded. CullRect: {sourceBounds}; picture size: {svg.Picture?.CullRect.Width}x{svg.Picture?.CullRect.Height}.");
+            if (sourceBounds.Width <= 0 || sourceBounds.Height <= 0)
+                throw new InvalidDataException("The SVG has no drawable area.");
 
-        double fitScale = Math.Min(width / (double)sourceBounds.Width, height / (double)sourceBounds.Height);
-        return RenderPng(picture, sourceBounds, width, height, fitScale, 1d);
+            double fitScale = Math.Min(width / (double)sourceBounds.Width, height / (double)sourceBounds.Height);
+            byte[] png = RenderPng(picture, sourceBounds, width, height, fitScale, 1d);
+            diagnostics.WriteOutputPng("rendered.png", png);
+            diagnostics.MarkSuccess("Static SVG render completed.");
+            return png;
+        }
+        catch (Exception exception)
+        {
+            diagnostics.MarkFailure(exception);
+            exception.Data["SvgDiagnosticPath"] = diagnostics.DirectoryPath;
+            throw;
+        }
     }
 
     public static byte[] Create(
@@ -50,58 +70,90 @@ internal static class SvgWebpAnimationService
         int loopCount,
         int method,
         int quality,
-        ImageLibraryService imageLibrary)
+        ImageLibraryService imageLibrary) =>
+        Create(svgMarkup, width, height, frameCount, durationMilliseconds, minimumWidthScale, loopForever,
+            loopCount, method, quality, imageLibrary, out _);
+
+    public static byte[] Create(
+        string svgMarkup,
+        int width,
+        int height,
+        int frameCount,
+        int durationMilliseconds,
+        double minimumWidthScale,
+        bool loopForever,
+        int loopCount,
+        int method,
+        int quality,
+        ImageLibraryService imageLibrary,
+        out string diagnosticPath)
     {
-        ArgumentNullException.ThrowIfNull(imageLibrary);
-        if (string.IsNullOrWhiteSpace(svgMarkup) || svgMarkup.Length > MaximumSvgCharacters)
-            throw new ArgumentException($"SVG markup must contain 1 to {MaximumSvgCharacters:N0} characters.", nameof(svgMarkup));
-        if (frameCount is < 2 or > 300)
-            throw new ArgumentOutOfRangeException(nameof(frameCount), "Frame count must be between 2 and 300.");
-        if (width is < 1 or > 8192 || height is < 1 or > 8192 || (long)width * height * frameCount > 50_000_000)
-            throw new ArgumentOutOfRangeException(nameof(width), "The output dimensions are invalid or the animation exceeds the 50-million frame-pixel limit.");
-        if (minimumWidthScale is < 0.01 or > 1 || double.IsNaN(minimumWidthScale))
-            throw new ArgumentOutOfRangeException(nameof(minimumWidthScale), "Minimum width scale must be between 0.01 and 1.");
-        if (durationMilliseconds is < 1 or > 60000)
-            throw new ArgumentOutOfRangeException(nameof(durationMilliseconds), "Frame duration must be between 1 and 60,000 milliseconds.");
-
-        ValidateSvgDocument(svgMarkup);
-        svgMarkup = RasterizeEmbeddedSvgImages(svgMarkup, 0);
-
-        using var svg = new SKSvg();
-        using var svgStream = new MemoryStream(Encoding.UTF8.GetBytes(svgMarkup), writable: false);
-        svg.Load(svgStream);
-        SKPicture picture = svg.Picture ?? throw new InvalidDataException("The SVG renderer did not produce a drawing.");
-        SKRect sourceBounds = picture.CullRect;
-        if (sourceBounds.Width <= 0 || sourceBounds.Height <= 0)
-            throw new InvalidDataException("The SVG has no drawable area.");
-
-        double fitScale = Math.Min(width / (double)sourceBounds.Width, height / (double)sourceBounds.Height);
-        var frames = new List<WebpAnimationFrameInput>(frameCount);
-        for (int frameIndex = 0; frameIndex < frameCount; frameIndex++)
+        using var diagnostics = new SvgRenderDiagnosticSession("svgwebp", svgMarkup);
+        diagnosticPath = diagnostics.DirectoryPath;
+        try
         {
-            double angle = 2d * Math.PI * frameIndex / frameCount;
-            double widthScale = minimumWidthScale + (1d - minimumWidthScale) * Math.Abs(Math.Cos(angle));
-            frames.Add(new WebpAnimationFrameInput(
-                SourcePath: null,
-                ImageBytes: RenderPng(picture, sourceBounds, width, height, fitScale, widthScale),
-                DurationMilliseconds: durationMilliseconds));
-        }
+            ArgumentNullException.ThrowIfNull(imageLibrary);
+            if (string.IsNullOrWhiteSpace(svgMarkup) || svgMarkup.Length > MaximumSvgCharacters)
+                throw new ArgumentException($"SVG markup must contain 1 to {MaximumSvgCharacters:N0} characters.", nameof(svgMarkup));
+            if (frameCount is < 2 or > 300)
+                throw new ArgumentOutOfRangeException(nameof(frameCount), "Frame count must be between 2 and 300.");
+            if (width is < 1 or > 8192 || height is < 1 or > 8192 || (long)width * height * frameCount > 50_000_000)
+                throw new ArgumentOutOfRangeException(nameof(width), "The output dimensions are invalid or the animation exceeds the 50-million frame-pixel limit.");
+            if (minimumWidthScale is < 0.01 or > 1 || double.IsNaN(minimumWidthScale))
+                throw new ArgumentOutOfRangeException(nameof(minimumWidthScale), "Minimum width scale must be between 0.01 and 1.");
+            if (durationMilliseconds is < 1 or > 60000)
+                throw new ArgumentOutOfRangeException(nameof(durationMilliseconds), "Frame duration must be between 1 and 60,000 milliseconds.");
 
-        return imageLibrary.CreateWebpAnimationFromFrames(
-            frames, width, height, loopForever, loopCount, method, quality, durationMilliseconds);
+            diagnostics.WriteLine($"Requested animation: {width}x{height}, {frameCount} frames, {durationMilliseconds} ms/frame.");
+            ValidateSvgDocument(svgMarkup);
+            svgMarkup = RasterizeEmbeddedSvgImages(svgMarkup, 0, diagnostics);
+            diagnostics.WriteMarkup("main-skia-input.svg", svgMarkup);
+
+            using var svg = new SKSvg();
+            using var svgStream = new MemoryStream(Encoding.UTF8.GetBytes(svgMarkup), writable: false);
+            svg.Load(svgStream);
+            SKPicture picture = svg.Picture ?? throw new InvalidDataException("The SVG renderer did not produce a drawing.");
+            SKRect sourceBounds = picture.CullRect;
+            diagnostics.WriteLine($"Main SVG loaded. CullRect: {sourceBounds}.");
+            if (sourceBounds.Width <= 0 || sourceBounds.Height <= 0)
+                throw new InvalidDataException("The SVG has no drawable area.");
+
+            double fitScale = Math.Min(width / (double)sourceBounds.Width, height / (double)sourceBounds.Height);
+            var frames = new List<WebpAnimationFrameInput>(frameCount);
+            for (int frameIndex = 0; frameIndex < frameCount; frameIndex++)
+            {
+                double angle = 2d * Math.PI * frameIndex / frameCount;
+                double widthScale = minimumWidthScale + (1d - minimumWidthScale) * Math.Abs(Math.Cos(angle));
+                byte[] framePng = RenderPng(picture, sourceBounds, width, height, fitScale, widthScale);
+                if (frameIndex == 0)
+                    diagnostics.WriteOutputPng("frame-000.png", framePng);
+                frames.Add(new WebpAnimationFrameInput(SourcePath: null, ImageBytes: framePng, DurationMilliseconds: durationMilliseconds));
+            }
+
+            byte[] webp = imageLibrary.CreateWebpAnimationFromFrames(
+                frames, width, height, loopForever, loopCount, method, quality, durationMilliseconds);
+            diagnostics.MarkSuccess("SVG animation frames rendered and encoded as WebP.");
+            return webp;
+        }
+        catch (Exception exception)
+        {
+            diagnostics.MarkFailure(exception);
+            exception.Data["SvgDiagnosticPath"] = diagnostics.DirectoryPath;
+            throw;
+        }
     }
 
     private const int MaximumEmbeddedSvgDepth = 4;
     private const int MaximumEmbeddedSvgImages = 32;
     private const int MaximumEmbeddedRasterDimension = 1024;
 
-    private static string RasterizeEmbeddedSvgImages(string markup, int depth)
+    private static string RasterizeEmbeddedSvgImages(string markup, int depth, SvgRenderDiagnosticSession diagnostics)
     {
         int totalImages = 0;
-        return RasterizeEmbeddedSvgImages(markup, depth, ref totalImages);
+        return RasterizeEmbeddedSvgImages(markup, depth, ref totalImages, diagnostics);
     }
 
-    private static string RasterizeEmbeddedSvgImages(string markup, int depth, ref int totalImages)
+    private static string RasterizeEmbeddedSvgImages(string markup, int depth, ref int totalImages, SvgRenderDiagnosticSession diagnostics)
     {
         if (depth > MaximumEmbeddedSvgDepth)
             throw new InvalidDataException($"Embedded SVG images may be nested no more than {MaximumEmbeddedSvgDepth} levels.");
@@ -120,8 +172,11 @@ internal static class SvgWebpAnimationService
                     throw new InvalidDataException($"An SVG may contain no more than {MaximumEmbeddedSvgImages} embedded SVG images.");
 
                 ValidateSvgDocument(embeddedSvg);
-                string normalizedEmbeddedSvg = RasterizeEmbeddedSvgImages(embeddedSvg, depth + 1, ref totalImages);
+                string normalizedEmbeddedSvg = RasterizeEmbeddedSvgImages(embeddedSvg, depth + 1, ref totalImages, diagnostics);
+                diagnostics.WriteLine($"Rasterizing embedded SVG image #{totalImages} (nesting depth {depth + 1}).");
+                diagnostics.WriteMarkup($"embedded-{totalImages:000}.svg", normalizedEmbeddedSvg);
                 byte[] png = RenderEmbeddedSvgPng(normalizedEmbeddedSvg);
+                diagnostics.WriteOutputPng($"embedded-{totalImages:000}.png", png);
                 href.Value = "data:image/png;base64," + Convert.ToBase64String(png);
             }
         }
@@ -273,5 +328,97 @@ internal static class SvgWebpAnimationService
         reader.MoveToContent();
         if (reader.LocalName != "svg" || reader.NamespaceURI != "http://www.w3.org/2000/svg")
             throw new InvalidDataException("The input must be an SVG document with an SVG root element.");
+    }
+
+    private sealed class SvgRenderDiagnosticSession : IDisposable
+    {
+        private readonly string _manifestPath;
+        public string DirectoryPath { get; }
+
+        public SvgRenderDiagnosticSession(string operation, string? sourceMarkup)
+        {
+            string diagnosticsRoot = Path.Combine(AppPaths.DataDirectory, "svg-diagnostics");
+            Directory.CreateDirectory(diagnosticsRoot);
+            DirectoryPath = Path.Combine(diagnosticsRoot,
+                $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(DirectoryPath);
+            _manifestPath = Path.Combine(DirectoryPath, "diagnostics.txt");
+            WriteLine($"Operation: {operation}");
+            WriteLine($"Started UTC: {DateTime.UtcNow:O}");
+            WriteLine($"Application data directory: {AppPaths.DataDirectory}");
+            if (sourceMarkup is not null)
+            {
+                WriteLine($"Original SVG character count: {sourceMarkup.Length}");
+                if (sourceMarkup.Length <= MaximumSvgCharacters)
+                    WriteMarkup("original.svg", sourceMarkup);
+                else
+                    WriteLine("Original SVG omitted: input exceeds configured size limit.");
+            }
+        }
+
+        public void WriteLine(string line) => File.AppendAllText(_manifestPath, line + Environment.NewLine, Encoding.UTF8);
+
+        public void WriteMarkup(string fileName, string markup)
+        {
+            string safeName = Path.GetFileName(fileName);
+            string path = Path.Combine(DirectoryPath, safeName);
+            File.WriteAllText(path, markup, new UTF8Encoding(false));
+            WriteLine($"Captured renderer input: {safeName} ({markup.Length} characters)");
+            WriteFeatureInventory(safeName, markup);
+        }
+
+        public void WriteOutputPng(string fileName, byte[] pngBytes)
+        {
+            string safeName = Path.GetFileName(fileName);
+            File.WriteAllBytes(Path.Combine(DirectoryPath, safeName), pngBytes);
+            WriteLine($"Captured rendered PNG: {safeName} ({pngBytes.Length} bytes)");
+        }
+
+        public void MarkSuccess(string message)
+        {
+            WriteLine($"Status: SUCCESS - {message}");
+            WriteLine($"Completed UTC: {DateTime.UtcNow:O}");
+        }
+
+        public void MarkFailure(Exception exception)
+        {
+            WriteLine($"Status: FAILURE - {exception.GetType().FullName}: {exception.Message}");
+            WriteLine(exception.ToString());
+            WriteLine($"Failed UTC: {DateTime.UtcNow:O}");
+        }
+
+        private void WriteFeatureInventory(string fileName, string markup)
+        {
+            try
+            {
+                XDocument document = LoadSvgXml(markup);
+                string elements = string.Join(", ", document.Descendants()
+                    .GroupBy(element => element.Name.LocalName, StringComparer.Ordinal)
+                    .OrderBy(group => group.Key, StringComparer.Ordinal)
+                    .Select(group => $"{group.Key} x{group.Count()}"));
+                WriteLine($"Element inventory ({fileName}): {elements}");
+                string filterPrimitives = string.Join(", ", document.Descendants()
+                    .Where(element => element.Name.LocalName.StartsWith("fe", StringComparison.OrdinalIgnoreCase))
+                    .Select(element => element.Name.LocalName)
+                    .Distinct(StringComparer.Ordinal));
+                if (filterPrimitives.Length > 0)
+                    WriteLine($"Filter primitives ({fileName}): {filterPrimitives}");
+                foreach (XElement image in document.Descendants().Where(element => element.Name.LocalName == "image"))
+                {
+                    string? href = image.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "href")?.Value;
+                    string kind = href is null ? "missing href" :
+                        href.StartsWith("data:image/svg+xml", StringComparison.OrdinalIgnoreCase) ? "embedded SVG data URI" :
+                        href.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? "embedded raster data URI" :
+                        Uri.TryCreate(href, UriKind.Absolute, out _) ? "absolute URI" : "relative/local reference";
+                    WriteLine($"Image reference ({fileName}): {kind}");
+                }
+            }
+            catch (Exception exception)
+            {
+                WriteLine($"Could not inventory SVG features in {fileName}: {exception.Message}");
+            }
+        }
+
+        public void Dispose() { }
     }
 }

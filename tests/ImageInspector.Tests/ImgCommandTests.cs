@@ -117,6 +117,56 @@ public sealed class ImgConsoleWriteTests : IDisposable
     }
 
     [Fact]
+    public void SvgWebpCommand_RendersInlineMarkupAndWritesOnlyTheWebpOutput()
+    {
+        const string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><circle cx=\"16\" cy=\"16\" r=\"10\" fill=\"#5b37c8\"/></svg>";
+        AppConsoleResult result = _console.Execute($"svgwebp --svg '{svg}' --frames 8 --canvas 64x64 --duration 90 -o inline-ring.webp --method 0");
+
+        Assert.NotEqual("error", result.Kind);
+        Assert.Contains("Rendered 8 SVG frames at 64x64", result.Output);
+        string outputPath = Path.Combine(_userImages, "inline-ring.webp");
+        Assert.True(File.Exists(outputPath));
+        using Image<Rgba32> decoded = Image.Load<Rgba32>(outputPath);
+        Assert.Equal(8, decoded.Frames.Count);
+        Assert.Equal(64, decoded.Width);
+        Assert.Equal(64, decoded.Height);
+    }
+
+    [Fact]
+    public void SvgPngCommand_RendersStaticSvgWithTransparencyAndWritesOnlyPngOutput()
+    {
+        const string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><circle cx=\"16\" cy=\"16\" r=\"10\" fill=\"#5b37c8\"/></svg>";
+        AppConsoleResult result = _console.Execute($"svgpng --svg '{svg}' -o inline-ring.png");
+
+        Assert.NotEqual("error", result.Kind);
+        Assert.Contains("Rendered static SVG at 256x256 with transparency", result.Output);
+        string outputPath = Path.Combine(_userImages, "inline-ring.png");
+        Assert.True(File.Exists(outputPath));
+        Assert.Single(Directory.GetFiles(_userImages));
+        using Image<Rgba32> decoded = Image.Load<Rgba32>(outputPath);
+        Assert.Equal(256, decoded.Width);
+        Assert.Equal(256, decoded.Height);
+        Assert.Equal((byte)0, decoded[0, 0].A);
+        Assert.True(decoded[128, 128].A > 0);
+    }
+
+    [Fact]
+    public void SvgPngCommand_RasterizesPercentEncodedEmbeddedSvgImage()
+    {
+        const string embedded = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\" fill=\"#ff0000\"/></svg>";
+        string dataUri = "data:image/svg+xml," + Uri.EscapeDataString(embedded);
+        string svg = $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><image x=\"4\" y=\"4\" width=\"24\" height=\"24\" href=\"{dataUri}\"/></svg>";
+
+        AppConsoleResult result = _console.Execute($"svgpng --svg '{svg}' -o embedded-svg.png");
+
+        Assert.NotEqual("error", result.Kind);
+        using Image<Rgba32> decoded = Image.Load<Rgba32>(Path.Combine(_userImages, "embedded-svg.png"));
+        Assert.Equal(256, decoded.Width);
+        Assert.True(decoded[128, 128].R > 200);
+        Assert.Equal((byte)0, decoded[0, 0].A);
+    }
+
+    [Fact]
     public void PreviewReferences_ResolveFromPanelWithoutChoosingARoot()
     {
         _console.PreviewImageProvider = () => [Path.Combine(_appImages, "pic.png"), Path.Combine(_appImages, "pic2.png")];

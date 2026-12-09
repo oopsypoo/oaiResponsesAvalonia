@@ -329,7 +329,7 @@ namespace oaiResponsesAvalonia
                         type = "object",
                         properties = new
                         {
-                            command = new { type = "string", description = "One img-context command, for example 'help', 'ls', 'ls @', 'info photo.png', 'convert photo.png webp', or 'resize @1 -s W=800'. No shell chaining or pipelines." }
+                            command = new { type = "string", description = "One img-context command, for example 'help', 'ls', 'ls @', 'info photo.png', 'convert photo.png webp', 'svgwebp --svg ...', 'svgpng --svg ...', or 'resize @1 -s W=800'. No shell chaining or pipelines." }
                         },
                         required = new[] { "command" },
                         additionalProperties = false

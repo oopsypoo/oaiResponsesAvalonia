@@ -26,6 +26,7 @@ window.markdownViewer = (function () {
 
         applyHighlighting(root);
         addCopyButtons(root);
+        addSvgPreviews(root);
     }
 
     function applyHighlighting(root) {
@@ -33,6 +34,40 @@ window.markdownViewer = (function () {
 
         root.querySelectorAll("pre > code:not([data-highlighted])").forEach(function (codeBlock) {
             hljs.highlightElement(codeBlock);
+        });
+    }
+
+    function addSvgPreviews(root) {
+        if (!root) return;
+
+        root.querySelectorAll("pre > code").forEach(function (codeBlock) {
+            const isSvg = Array.from(codeBlock.classList).some(function (className) {
+                return className.toLowerCase() === "language-svg";
+            });
+            if (!isSvg) return;
+
+            const wrapper = codeBlock.parentElement?.parentElement;
+            if (!wrapper || !wrapper.classList.contains("code-block-wrapper") || wrapper.querySelector(".svg-preview"))
+                return;
+
+            const preview = document.createElement("div");
+            preview.className = "svg-preview";
+
+            const label = document.createElement("div");
+            label.className = "svg-preview-label";
+            label.textContent = "Preview";
+
+            const frame = document.createElement("iframe");
+            frame.className = "svg-preview-frame";
+            frame.title = "SVG preview";
+            frame.setAttribute("sandbox", "");
+
+            const svg = codeBlock.textContent || "";
+            frame.srcdoc = "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\"><style>html,body{width:100%;height:100%;margin:0;overflow:hidden}svg{width:100%;height:100%;display:block}</style></head><body>" + svg + "</body></html>";
+
+            preview.appendChild(label);
+            preview.appendChild(frame);
+            wrapper.insertBefore(preview, wrapper.firstChild);
         });
     }
 
@@ -113,73 +148,44 @@ window.markdownViewer = (function () {
             const text = textNode.nodeValue || "";
             const lowerText = text.toLocaleLowerCase();
             let fromIndex = 0;
-            let matchIndex = lowerText.indexOf(normalizedQuery, fromIndex);
-            if (matchIndex < 0) return;
 
-            const fragment = document.createDocumentFragment();
-            while (matchIndex >= 0) {
-                if (matchIndex > fromIndex)
-                    fragment.appendChild(document.createTextNode(text.slice(fromIndex, matchIndex)));
+            while (fromIndex < lowerText.length) {
+                const matchIndex = lowerText.indexOf(normalizedQuery, fromIndex);
+                if (matchIndex < 0) break;
+
+                const range = document.createRange();
+                range.setStart(textNode, matchIndex);
+                range.setEnd(textNode, matchIndex + searchQuery.length);
 
                 const mark = document.createElement("mark");
                 mark.className = "docs-search-match";
-                mark.textContent = text.slice(matchIndex, matchIndex + searchQuery.length);
-                fragment.appendChild(mark);
-                searchMarks.push(mark);
-
+                range.surroundContents(mark);
+                searchMarks.push(mark);
                 fromIndex = matchIndex + searchQuery.length;
-                matchIndex = lowerText.indexOf(normalizedQuery, fromIndex);
             }
-
-            if (fromIndex < text.length)
-                fragment.appendChild(document.createTextNode(text.slice(fromIndex)));
-            textNode.parentNode.replaceChild(fragment, textNode);
         });
 
-        if (searchMarks.length > 0) {
-            activeSearchIndex = 0;
-            updateActiveSearchMark();
-        }
-
-        return (searchMarks.length > 0 ? 1 : 0) + ":" + searchMarks.length;
+        activeSearchIndex = searchMarks.length ? 0 : -1;
+        if (activeSearchIndex >= 0) searchMarks[activeSearchIndex].classList.add("active");
+        return searchMarks.length + ":" + (activeSearchIndex + 1);
     }
 
-    function updateActiveSearchMark() {
-        searchMarks.forEach(function (mark, index) {
-            mark.classList.toggle("active", index === activeSearchIndex);
-        });
-        const activeMark = searchMarks[activeSearchIndex];
-        if (activeMark) activeMark.scrollIntoView({ block: "center", inline: "nearest" });
-    }
+    function moveToNextMatch(direction) {
+        if (!searchMarks.length) return "0:0";
 
-    function moveSearch(direction) {
-        if (searchMarks.length === 0) return "0:0";
+        searchMarks.forEach(function (mark) { mark.classList.remove("active"); });
         activeSearchIndex = (activeSearchIndex + direction + searchMarks.length) % searchMarks.length;
-        updateActiveSearchMark();
-        return (activeSearchIndex + 1) + ":" + searchMarks.length;
-    }
-
-    function clearSearch() {
-        const root = document.getElementById("markdown-root");
-        if (root) clearSearchMarks(root);
-        searchQuery = "";
-        return "0:0";
-    }
-
-    function refreshHighlighting() {
-        const root = document.getElementById("markdown-root");
-        if (!root) return;
-
-        applyHighlighting(root);
+        const activeMark = searchMarks[activeSearchIndex];
+        activeMark.classList.add("active");
+        activeMark.scrollIntoView({ behavior: "smooth", block: "center" });
+        return searchMarks.length + ":" + (activeSearchIndex + 1);
     }
 
     return {
         setContent: setContent,
-        setPageTheme: setPageTheme,
         setHighlightTheme: setHighlightTheme,
-        refreshHighlighting: refreshHighlighting,
-        search: findMatches,
-        moveSearch: moveSearch,
-        clearSearch: clearSearch
+        setPageTheme: setPageTheme,
+        findMatches: findMatches,
+        moveToNextMatch: moveToNextMatch
     };
 })();

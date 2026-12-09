@@ -144,3 +144,27 @@
 .code-block-wrapper pre::-webkit-scrollbar-track {
     background: transparent;
 }
+
+.svg-preview {
+    margin-bottom: 12px;
+    overflow: hidden;
+    border: 1px solid var(--code-button-border);
+    border-radius: var(--code-block-radius, 8px);
+    background: #fff;
+}
+
+.svg-preview-label {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--code-button-border);
+    color: var(--code-button-fg);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.svg-preview-frame {
+    display: block;
+    width: 100%;
+    height: 320px;
+    border: 0;
+    background-color: #fff;
+}

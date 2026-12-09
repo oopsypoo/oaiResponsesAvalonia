@@ -9,9 +9,11 @@ Notable changes to the project are recorded here. Release version numbers have n
 * Documented the `--no-sync`, `--offline`, and `--no-logs` debug flags in [the debug flags guide](oaiResponsesAvalonia/docs/debug-flags.md).
 * Added a thorough guide to Proton Drive conversation-continuity sync workflows, limitations, conflicts, and recovery paths.
 * Added a Developer Tools function for running .NET project and solution tests with `dotnet test`.
+* Added `svgpng` for rendering static SVG markup to a transparent PNG, and `svgwebp` for generating animated WebP from SVG frames. Embedded SVG data-URI images are rasterized in memory, with per-render diagnostics saved for troubleshooting.
 
 ### Changed
 
+* Updated `svgpng` and `svgwebp` to accept unquoted SVG markup after `--svg-raw` as literal payload. Shell-operator validation now applies only before that marker, preserving SVG content such as XML quotes, apostrophes, `\&amp;`, and semicolons; AI tool instructions recommend this form.
 * Renamed the Available Tools option to **AI Image Editing**, added an explanatory tooltip, and documented the tool's behavior and boundaries in [the Responses tools guide](oaiResponsesAvalonia/docs/responses-tools.md).
 * Rewrote the project README to describe the application and its current capabilities.
 * Clarified the product direction around cross-platform project development and the OpenAI Responses API.
@@ -19,6 +21,10 @@ Notable changes to the project are recorded here. Release version numbers have n
 ## Project history
 
 ### 
+
+### 2026-12-09
+
+* svgpng and svgwebp. Create still from sv to png, and create an animated webp from svg-animation.
 
 ### 2026-11-25
 

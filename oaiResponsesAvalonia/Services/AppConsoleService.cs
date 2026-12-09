@@ -151,7 +151,7 @@ internal sealed partial class AppConsoleService
     {
         try
         {
-            List<string> args = ExpandShortOptions(Tokenize(commandLine));
+            List<string> args = ExpandShortOptions(TokenizeCommandLine(commandLine));
             if (args.Count == 0)
                 return new AppConsoleResult(string.Empty, Prompt);
 
@@ -219,7 +219,7 @@ internal sealed partial class AppConsoleService
                 "img" => EnterImages(args.Skip(1).ToArray()),
                 "info" => GetImageInfo(args.Skip(1).ToArray()),
                 "preview" => CreateTerminalImagePreview(args.Skip(1).ToArray(), out imagePreviews, out openImagePaths, out previewWidth, out previewHeight),
-                "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" => ExecuteImageWrite(command, args.Skip(1).ToArray()),
+                "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" or "svgwebp" or "svgpng" => ExecuteImageWrite(command, args.Skip(1).ToArray()),
                 "app" or "application" => SwitchToApplication(args.Skip(1).ToArray()),
                 "database" => SwitchToDatabase(args.Skip(1).ToArray()),
                 "connect" => ConnectDatabase(args.Skip(1).ToArray()),
@@ -245,13 +245,16 @@ internal sealed partial class AppConsoleService
 
             bool closeWindow = command is "quit" or "exit";
             bool knownCommand = command is "help" or "pwd" or "ls" or "cd" or "cat" or "grep" or
-                "connect" or "disconnect" or "workspace" or "img" or "info" or "preview" or "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" or "app" or "application" or "database" or "sessions" or "find" or "tables" or "describe" or "messages" or "show" or "columns" or "db" or "clear" or "quit" or "exit";
+                "connect" or "disconnect" or "workspace" or "img" or "info" or "preview" or "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" or "svgwebp" or "svgpng" or "app" or "application" or "database" or "sessions" or "find" or "tables" or "describe" or "messages" or "show" or "columns" or "db" or "clear" or "quit" or "exit";
             string kind = !knownCommand ? "error" : command is "connect" or "disconnect" or "workspace" or "img" or "app" or "application" or "database" ? "success" : "normal";
             return new AppConsoleResult(output, closeWindow ? string.Empty : Prompt, closeWindow, kind, pagerMode, imagePreviews, openImagePaths, previewWidth, previewHeight);
         }
         catch (Exception ex)
         {
-            return new AppConsoleResult($"error: {ex.Message}", Prompt, Kind: "error");
+            string diagnosticSuffix = ex.Data["SvgDiagnosticPath"] is string path
+                ? $" (SVG diagnostic bundle: {path})"
+                : string.Empty;
+            return new AppConsoleResult($"error: {ex.Message}{diagnosticSuffix}", Prompt, Kind: "error");
         }
     }
 
@@ -259,7 +262,7 @@ internal sealed partial class AppConsoleService
     {
         if (command == "connect" && ActiveContext != ConsoleContext.Application)
             throw new InvalidOperationException("switch to application context before connecting to a database.");
-        if (command is "info" or "preview" or "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" && ActiveContext != ConsoleContext.Images)
+        if (command is "info" or "preview" or "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" or "svgwebp" or "svgpng" && ActiveContext != ConsoleContext.Images)
             throw new InvalidOperationException($"'{command}' requires the img context. Use 'img' to enter it.");
         if (command is "sessions" or "find" or "tables" or "describe" or "messages" or "show" or "columns" && ActiveContext != ConsoleContext.Database)
             throw new InvalidOperationException($"'{command}' requires the database context. Use 'database' to switch contexts.");
@@ -268,7 +271,7 @@ internal sealed partial class AppConsoleService
         {
             "ls" => ConsoleOperationCapability.List,
             "info" or "preview" => ConsoleOperationCapability.ImageRead,
-            "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" => ConsoleOperationCapability.ImageWrite,
+            "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" or "svgwebp" or "svgpng" => ConsoleOperationCapability.ImageWrite,
             "cat" => ConsoleOperationCapability.Read,
             "grep" => ConsoleOperationCapability.Search | (grepReadsFile ? ConsoleOperationCapability.Read : ConsoleOperationCapability.None),
             "connect" or "disconnect" or "workspace" or "img" or "app" or "application" or "database" => ConsoleOperationCapability.ContextSwitch,
@@ -757,7 +760,7 @@ internal sealed partial class AppConsoleService
             "disconnect" => "usage: disconnect\nDisconnects and returns this terminal to application-data context.",
             "cat" => "usage: cat <file-pattern ...>\nDisplays small text files in filesystem contexts. File-name patterns may use * and ?; multiple matches are shown with file-name headings.",
             "workspace" => "usage: workspace\nEnters the configured workspace context in read-only mode. Requires Developer Tools to be enabled and an existing workspace root.",
-            "img" => "usage: img\nEnters the image context. Application Images are read-only; write commands (mkdir, rm, cp, mv, resize, rotate, convert, filter) write only inside the User Images folder. Use ls to see image roots, then cd images or cd user.",
+            "img" => "usage: img\nEnters the image context. Application Images are read-only; write commands (mkdir, rm, cp, mv, resize, rotate, convert, filter, svgwebp, svgpng) write only inside the User Images folder. Use ls to see image roots, then cd images or cd user.",
             "rm" => "usage: rm [-r] <image-or-folder ...>\nDeletes images or folders inside User Images (never Application Images, never the User Images folder itself). Folders need -r and are deleted with their contents. Image patterns may use * and ?.\n\t-r, --recursive\tDelete folders and everything in them.",
             "mkdir" => "usage: mkdir [-p] <folder ...>\nCreates folders inside User Images. Relative paths start at the current User Images folder (or the User Images root when browsing Application Images); a leading / starts at the root.\n\t-p, --parents\tCreate missing parent folders; no error if the folder exists.",
             "cp" => "usage: cp <image-or-pattern ...> [destination] [-d <dir>] [-o <name>] [-b <body>] [--force]\nCopies images from either image root into User Images (the current User Images folder, or its root, by default). A destination is an existing folder, or a new name when one image is copied; a name without extension keeps the original extension. Name collisions are auto-numbered (name_2.png).\n\t-d, --dir <dir>\tDestination folder inside User Images; created if missing.\n\t-o, --output <name>\tFile name for a single image.\n\t-b, --body <body>\tName a batch <body>_01, <body>_02, ... (cannot be combined with -o).\n\t--force\tOverwrite an existing file instead of auto-numbering (-o and plain names).",
@@ -766,6 +769,8 @@ internal sealed partial class AppConsoleService
             "rotate" => "usage: rotate <image-or-pattern ...> -a <degrees> [--canvas expand|keep] [-d <dir>] [-o <name>] [-b <body>] [-q <1-100>] [--no-transparency] [--background <colour>] [--force]\nWrites rotated copies into User Images (name_rotated.ext by default). Any angle is allowed; positive is clockwise. By default angles that are not multiples of 90 enlarge the canvas so nothing is cut off, leaving transparent corners (white in JPG); --canvas keep keeps the original canvas size and scales the whole rotated image down to fit it.\n\t-a, --angle <degrees>\tRotation angle, for example 90 or -37.5.\n\t--canvas <expand|keep>\texpand (default) grows the canvas to fit the rotated image; keep retains the original canvas size and shrinks the image to fit.\n\t-d, --dir <dir>\tDestination folder inside User Images; created if missing.\n\t-o, --output <name>\tFile name for a single image.\n\t-b, --body <body>\tName a batch <body>_01, <body>_02, ... (cannot be combined with -o).\n\t-q, --quality <n>\tJPG/WebP quality 1-100 (default 90).\n\t--no-transparency\tFlatten transparency onto the background colour.\n\t--background <colour>\tColour used when flattening (default white); name or #rrggbb.\n\t--force\tOverwrite an existing output file instead of auto-numbering.",
             "convert" => "usage: convert <image-or-pattern ...> <png|jpg|webp|bmp|ico> [-s <sizes>] [-q <1-100>] [--no-transparency] [--background <colour>] [-d <dir>] [-o <name>] [-b <body>] [--force]\nConverts images to another format in User Images; the source format is detected automatically and only the first frame is used. Transparency is kept by default (JPG cannot store it and is flattened).\n\t-t, --to <format>\tTarget format; may also be the last argument.\n\t-s, --size <sizes>\tico only: one frame per size, for example 256,128,64 (1-256; default 256,128,64,48,32,16).\n\t-q, --quality <n>\tJPG/WebP quality 1-100 (default 90).\n\t--no-transparency\tFlatten transparency onto the background colour.\n\t--background <colour>\tColour used when flattening (default white); name or #rrggbb.\n\t-d, --dir <dir>\tDestination folder inside User Images; created if missing.\n\t-o, --output <name>\tFile name for a single image.\n\t-b, --body <body>\tName a batch <body>_01, <body>_02, ... (cannot be combined with -o).\n            \t--force\tOverwrite an existing output file instead of auto-numbering.\n\nAnimated WebP (multi-frame): convert -t webp --frames \"[img, w, h, x, y, duration, blend, dispose], [img2, ...]\" [--canvas WxH] [--loop forever|N] [--duration ms] [--method 0-6] [-q N] [-o <name>]\nCreates one animation from the listed images, with the same options and limits as the Create Animation window (2-300 frames). --frames switches convert to animation mode; without it convert handles one image per output.\n\t--frames <list>\tOne [..] group per frame, in order; the image is required, every other field may be left empty or omitted. Quote the list.\n\t  img\tImage in the img context (@N preview references work); first frame only.\n\t  w, h\tFrame size in pixels; give both or neither (neither fits the image to the canvas and centres it).\n\t  x, y\tOffset of the frame on the canvas (default 0,0); needs w and h and must fit in the canvas.\n\t  duration\tMilliseconds 1-60000 (default --duration).\n\t  blend\t1/true alpha-blends over the previous frame; 0/false (default) replaces it.\n\t  dispose\t1/true (default) clears the frame's area afterwards; 0/false keeps it.\n\t--canvas <WxH>\tCanvas size, 1-8192 per side (default: first image scaled so its longer side is 480).\n\t--loop <forever|N>\tforever (default, also true/0), false (play once), or a repeat count 1-10000.\n\t--duration <ms>\tDefault frame duration (default 100).\n\t--method <0-6>\tWebP encoder effort (default 4).\n\t-q, --quality\tWebP quality for animations defaults to 100.\n\tExample: convert -t webp --frames \"[a.png], [b.png,200,200,40,40,250,1,0]\" --canvas 480x480 --loop 3 -o spin",
             "filter" => "usage: filter <grayscale|sepia|invert|blur|sharpen|brightness|contrast|red|green|blue|mixer> <image-or-pattern ...> [-n <amount>] [-m <r1,r2,r3,g1,g2,g3,b1,b2,b3>] [-d <dir>] [-o <name>] [-b <body>] [--force]\nWrites filtered copies into User Images (name_<filter>.ext by default); the originals are never changed.\n\t-n, --amount <value>\tblur/sharpen strength (default 3, max 50); brightness/contrast factor (default 1.2, 1 = unchanged, max 10); red/green/blue channel multiplier (default 1, 0 removes the channel, max 10).\n\t-m, --matrix <9 numbers>\tmixer only: R'=a,b,c G'=d,e,f B'=g,h,i, each in -10..10 (identity: 1,0,0,0,1,0,0,0,1; swap red/green: 0,1,0,1,0,0,0,0,1).\n\t-d, --dir <dir>\tDestination folder inside User Images; created if missing.\n\t-o, --output <name>\tFile name for a single image.\n\t-b, --body <body>\tName a batch <body>_01, <body>_02, ... (cannot be combined with -o).\n\t-q, --quality <n>\tJPG/WebP quality 1-100 (default 90).\n\t--no-transparency\tFlatten transparency onto the background colour.\n\t--background <colour>\tColour used when flattening (default white); name or #rrggbb.\n\t--force\tOverwrite an existing output file instead of auto-numbering.",
+            "svgpng" => "usage: svgpng [--canvas WxH] [-d folder] [-o name.png] [--force] --svg-raw <SVG markup through end of command>\nRenders a static SVG to one transparent PNG using the installed Skia SVG renderer. Embedded data:image/svg+xml images are rasterized in memory first; advanced SVG filters may still differ from browser rendering. Only the final PNG is written inside User Images. Defaults to 256x256; CSS/SMIL animation is not sampled. Prefer --svg-raw for AI-generated SVG: put all options before it, then append the SVG markup unquoted as the final command text. This preserves XML quotes and apostrophes exactly. The older --svg quoted form remains supported for simple markup.",
+            "svgwebp" => "usage: svgwebp [--canvas WxH] [--frames 2-300] [--duration ms] [--min-width 0.01-1] [--loop forever|N] [--method 0-6] [-q 1-100] [-d folder] [-o name.webp] [--force] --svg-raw <SVG markup through end of command>\nRenders a static SVG into in-memory PNG frames, progressively squashes them horizontally to simulate a turn around the vertical axis, and encodes one animated WebP. Embedded data:image/svg+xml images are rasterized in memory first; advanced SVG filters may still differ from browser rendering. The SVG is not saved; only the final WebP is written inside User Images. SVG CSS/SMIL animation is not sampled. Defaults: 256x256, 24 frames, 80 ms, loop forever, minimum width scale 0.04, quality 100, method 4. Prefer --svg-raw for AI-generated SVG: put all options before it, then append the SVG markup unquoted as the final command text. This preserves XML quotes and apostrophes exactly. The older --svg quoted form remains supported for simple markup.",
             "info" => "usage: info <image-pattern ...>\nShows dimensions, format, frame count, and transparency for images in the selected image folder. File-name patterns may use * and ? (for example, *.png).",
             "preview" => "usage: preview [-o|--open] [-s <width>x<height>|--size=<width>x<height>] <image-or-pattern ...>\nDisplays up to 24 inline thumbnails, or opens them in the image inspector. File-name patterns may use * and ?.\n\t-o, --open\tOpen the matches in the resizable inspector (zoom, mouse-wheel zoom, previous/next, Save As of an unchanged copy).\n\t-s, --size=<w>x<h>\tThumbnail size in terminal cells (default 8x4; width 1-40, height 1-20).",
             "app" or "application" => "usage: app\nReturns to the application-data context.",
@@ -2178,7 +2183,7 @@ internal sealed partial class AppConsoleService
             {
                 ConsoleContext.Database => ["help", "pwd", "ls", "cd", "grep", "disconnect", "sessions", "find", "tables", "describe", "messages", "show", "columns", "db", "workspace", "img", "app", "clear", "quit", "exit"],
                 ConsoleContext.Workspace => ["help", "pwd", "ls", "cd", "cat", "grep", "workspace", "img", "app", "database", "disconnect", "clear", "quit", "exit"],
-                ConsoleContext.Images => ["help", "pwd", "ls", "cd", "cat", "grep", "info", "preview", "mkdir", "rm", "cp", "mv", "resize", "rotate", "convert", "filter", "img", "app", "database", "workspace", "clear", "quit", "exit"],
+                ConsoleContext.Images => ["help", "pwd", "ls", "cd", "cat", "grep", "info", "preview", "mkdir", "rm", "cp", "mv", "resize", "rotate", "convert", "filter", "svgwebp", "svgpng", "img", "app", "database", "workspace", "clear", "quit", "exit"],
                 _ => ["help", "pwd", "ls", "cd", "cat", "grep", "connect", "disconnect", "workspace", "database", "img", "clear", "quit", "exit"]
             };
             return new AppConsoleCompletionResult(tokenStart, commands.Where(item => item.StartsWith(typedCommand, StringComparison.OrdinalIgnoreCase)).ToArray());
@@ -2280,7 +2285,7 @@ internal sealed partial class AppConsoleService
             }
             return new AppConsoleCompletionResult(tokenStart, []);
         }
-        if (ActiveContext == ConsoleContext.Images && command is "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter")
+        if (ActiveContext == ConsoleContext.Images && command is "mkdir" or "rm" or "cp" or "mv" or "resize" or "rotate" or "convert" or "filter" or "svgwebp" or "svgpng")
         {
             string typedArgument = DecodeCompletionToken(rawToken);
             string? previous = precedingArgs.Count > 1 ? precedingArgs[^1] : null;
@@ -2620,6 +2625,44 @@ internal sealed partial class AppConsoleService
         return expanded;
     }
 
+    private static List<string> TokenizeCommandLine(string text)
+    {
+        // SVG markup commonly contains both quote styles, whitespace, and URL data. Let the SVG
+        // commands accept an unquoted raw tail so the general command tokenizer cannot alter it.
+        int commandStart = 0;
+        while (commandStart < text.Length && char.IsWhiteSpace(text[commandStart]))
+            commandStart++;
+        int commandEnd = commandStart;
+        while (commandEnd < text.Length && !char.IsWhiteSpace(text[commandEnd]))
+            commandEnd++;
+
+        ReadOnlySpan<char> command = text.AsSpan(commandStart, commandEnd - commandStart);
+        if (command.Equals("svgpng", StringComparison.OrdinalIgnoreCase) ||
+            command.Equals("svgwebp", StringComparison.OrdinalIgnoreCase))
+        {
+            const string rawMarker = "--svg-raw";
+            int markerIndex = text.IndexOf(rawMarker, commandEnd, StringComparison.Ordinal);
+            if (markerIndex >= 0 &&
+                (markerIndex == 0 || char.IsWhiteSpace(text[markerIndex - 1])) &&
+                markerIndex + rawMarker.Length < text.Length &&
+                char.IsWhiteSpace(text[markerIndex + rawMarker.Length]))
+            {
+                List<string> prefix = Tokenize(text[..markerIndex]);
+                int svgStart = markerIndex + rawMarker.Length;
+                while (svgStart < text.Length && char.IsWhiteSpace(text[svgStart]))
+                    svgStart++;
+                if (svgStart == text.Length)
+                    throw new InvalidOperationException("--svg-raw requires SVG markup after the marker.");
+
+                prefix.Add("--svg");
+                prefix.Add(text[svgStart..]);
+                return prefix;
+            }
+        }
+
+        return Tokenize(text);
+    }
+
     private static List<string> Tokenize(string text)
     {
         var result = new List<string>();
@@ -2723,6 +2766,8 @@ internal sealed partial class AppConsoleService
         "  rotate <image> -a <degrees>  Rotated copy; any angle (see: help rotate)\n" +
         "  convert <image> <format>     Convert to png, jpg, webp, bmp or ico (see: help convert)\n" +
         "  convert -t webp --frames ... Create an animated WebP from several images (see: help convert)\n" +
+        "  svgwebp --svg ...             Render a static SVG into a looping WebP (see: help svgwebp)\n" +
+        "  svgpng --svg ...              Render a static SVG into a transparent PNG (see: help svgpng)\n" +
         "  filter <name> <image>        grayscale, sepia, invert, blur, sharpen, brightness, contrast, red/green/blue channel gain, mixer (see: help filter)\n" +
         "  app                          Return to application-data context\n" +
         "  database                     Switch to the connected database context\n" +

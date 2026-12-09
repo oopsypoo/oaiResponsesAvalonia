@@ -10,7 +10,7 @@ namespace oaiResponsesAvalonia.Services;
 // img-context write commands. Every write is confined to the User Images folder; Application Images stay read-only.
 internal sealed partial class AppConsoleService
 {
-    private static readonly string[] ImageWriteCommands = ["mkdir", "cp", "mv", "resize", "rotate", "convert", "filter"];
+    private static readonly string[] ImageWriteCommands = ["mkdir", "cp", "mv", "resize", "rotate", "convert", "filter", "svgwebp", "svgpng"];
 
     private static IReadOnlyDictionary<string, string> Map(params string[] pairs)
     {
@@ -47,6 +47,8 @@ internal sealed partial class AppConsoleService
             "rotate" => RotateImages(args),
             "convert" => ConvertImages(args),
             "filter" => FilterImages(args),
+            "svgwebp" => CreateSvgAnimation(args),
+            "svgpng" => CreateSvgPng(args),
             _ => throw new InvalidOperationException($"unknown image command: {command}")
         };
     }
@@ -201,6 +203,83 @@ internal sealed partial class AppConsoleService
 
     private static readonly IReadOnlyDictionary<string, string> AnimationValueOptions = Map(
         "--frames", "frames", "--canvas", "canvas", "--loop", "loop", "--duration", "duration", "--method", "method");
+
+    private static readonly IReadOnlyDictionary<string, string> SvgAnimationValueOptions = Map(
+        "--svg", "svg", "--frames", "frames", "--canvas", "canvas", "--loop", "loop",
+        "--duration", "duration", "--method", "method", "--min-width", "minwidth",
+        "--quality", "quality", "-q", "quality", "--dir", "dir", "-d", "dir",
+        "--output", "output", "-o", "output");
+
+    private string CreateSvgAnimation(string[] args)
+    {
+        ImgCommandArguments parsed = ImgCommandArguments.Parse(
+            args, SvgAnimationValueOptions, Map("--force", "force"));
+        if (parsed.Positionals.Count > 0)
+            throw new InvalidOperationException("svgwebp takes SVG markup through --svg; unexpected positional argument.");
+
+        string svgMarkup = parsed.Value("svg") ?? throw new InvalidOperationException(
+            "usage: svgwebp --svg '<svg markup>' [--canvas WxH] [--frames N] [--duration ms] [--min-width 0.01..1] [--loop forever|N] [-q 1-100] [-d folder] [-o name.webp] [--force]");
+        int frameCount = parsed.Value("frames") is { } framesText
+            ? ImgCommandHelpers.ParseBoundedInteger(framesText, 2, 300, "--frames")
+            : 24;
+        int duration = parsed.Value("duration") is { } durationText
+            ? ImgCommandHelpers.ParseBoundedInteger(durationText, 1, 60000, "--duration")
+            : 80;
+        int width = 256;
+        int height = 256;
+        if (parsed.Value("canvas") is { } canvasText)
+            (width, height) = ImgCommandHelpers.ParseCanvasSize(canvasText);
+
+        double minimumWidth = 0.04;
+        if (parsed.Value("minwidth") is { } minWidthText &&
+            !double.TryParse(minWidthText, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out minimumWidth))
+            throw new InvalidOperationException("--min-width must be a number from 0.01 to 1.");
+
+        (bool loopForever, int loopCount) = parsed.Value("loop") is { } loopText
+            ? ImgCommandHelpers.ParseLoop(loopText)
+            : (true, 1);
+        int method = parsed.Value("method") is { } methodText
+            ? ImgCommandHelpers.ParseBoundedInteger(methodText, 0, 6, "--method")
+            : 4;
+        int quality = parsed.Value("quality") is { } qualityText
+            ? ImgCommandHelpers.ParseQuality(qualityText)
+            : 100;
+
+        ImageOutputPlan plan = CreateOutputPlan(parsed, 1);
+        string destination = ResolveImageDestination(
+            "svg-animation.svg", ["svg-animation.svg"], 1, 0, plan, null, ".webp", keepExtension: false, isMove: false);
+        byte[] webpBytes = SvgWebpAnimationService.Create(
+            svgMarkup, width, height, frameCount, duration, minimumWidth, loopForever, loopCount,
+            method, quality, _imageLibrary!, out string diagnosticPath);
+        string written = _imageLibrary!.WriteUserFile(destination, webpBytes, plan.Force);
+        return $"Rendered {frameCount} SVG frames at {width}x{height}, {duration} ms per frame, loop={(loopForever ? "forever" : loopCount)} -> {FormatUserImagePath(written)}; SVG diagnostics: {diagnosticPath}";
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> SvgPngValueOptions = Merge(
+        OutputValueOptions, "--svg", "svg", "--canvas", "canvas");
+
+    private string CreateSvgPng(string[] args)
+    {
+        ImgCommandArguments parsed = ImgCommandArguments.Parse(
+            args, SvgPngValueOptions, Map("--force", "force"));
+        if (parsed.Positionals.Count > 0)
+            throw new InvalidOperationException("svgpng takes SVG markup through --svg; unexpected positional argument.");
+
+        string svgMarkup = parsed.Value("svg") ?? throw new InvalidOperationException(
+            "usage: svgpng --svg '<svg markup>' [--canvas WxH] [-d folder] [-o name.png] [--force]");
+        int width = 256;
+        int height = 256;
+        if (parsed.Value("canvas") is { } canvasText)
+            (width, height) = ImgCommandHelpers.ParseCanvasSize(canvasText);
+
+        ImageOutputPlan plan = CreateOutputPlan(parsed, 1);
+        string destination = ResolveImageDestination(
+            "svg-image.svg", ["svg-image.svg"], 1, 0, plan, null, ".png", keepExtension: false, isMove: false);
+        byte[] pngBytes = SvgWebpAnimationService.RenderStaticPng(svgMarkup, width, height, out string diagnosticPath);
+        string written = _imageLibrary!.WriteUserFile(destination, pngBytes, plan.Force);
+        return $"Rendered static SVG at {width}x{height} with transparency -> {FormatUserImagePath(written)}; SVG diagnostics: {diagnosticPath}";
+    }
 
     private string ConvertImages(string[] args)
     {

@@ -2609,6 +2609,10 @@ The assistant wants to replace text in an existing file.
             if (uri is null)
                 return;
 
+            // WebKit reports the sandboxed SVG preview's srcdoc as a navigation too.
+            if (uri.AbsoluteUri.Equals("about:srcdoc", StringComparison.OrdinalIgnoreCase))
+                return;
+
             bool isResponsesAsset = _responsesAssetServer?.BaseUri.IsBaseOf(uri) == true;
             bool isExternalLink =
                 !isResponsesAsset &&
@@ -2767,28 +2771,6 @@ The assistant wants to replace text in an existing file.
 
             await InvokeResponsesScriptAsync(
                 $"window.markdownViewer.setHighlightTheme({hrefArgument});");
-            string? diagnostic = await wvResponsesResponse.InvokeScript("""
-            JSON.stringify((() => {
-                const link = document.getElementById("highlight-theme");
-                const block = document.querySelector("#markdown-root pre > code");
-                const token = block?.querySelector("span[class^='hljs-']");
-
-                return {
-                    href: link?.href ?? null,
-                    sheetLoaded: !!link?.sheet,
-                    codeBlockCount: document.querySelectorAll("#markdown-root pre > code").length,
-                    highlighted: block?.classList.contains("hljs") ?? false,
-                    tokenClass: token?.className ?? null,
-                    tokenColor: token ? getComputedStyle(token).color : null
-                };
-            })())
-            """);
-            System.Diagnostics.Debug.WriteLine($"WebView highlight diagnostic: {diagnostic}");
-            /// Refresh the syntax highlighting after changing the theme
-            /// This was necessary because the highlight.js library does not automatically re-apply styles when the theme is changed.
-            /// this was commented out, for some reason so we will re-enable it to see if it fixes the issue with the syntax highlighting not updating when changing themes.
-            await InvokeResponsesScriptWithStringResultAsync(
-                "window.markdownViewer.refreshHighlighting();");
         }
         private async void cmbResponsesMarkdownTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {

@@ -59,8 +59,7 @@ internal sealed class AiImageSessionService
 
         // No shell is involved; reject command chaining and pipelines to keep each tool call
         // to exactly one image-context command.
-        if (ContainsShellOperatorOutsideQuotes(trimmed)
-)
+        if (ContainsShellOperatorOutsideQuotes(trimmed))
         {
             const string error = "Only one image-context command may be issued per tool call; shell operators are not supported.";
             AppendLog($"> {loggedCommand}\n{error}");
@@ -81,13 +80,44 @@ internal sealed class AiImageSessionService
         });
     }
 
-    private static bool ContainsShellOperatorOutsideQuotes(string command)
+    private static string GetCommandSyntaxForValidation(string command)
     {
+        int commandStart = 0;
+        while (commandStart < command.Length && char.IsWhiteSpace(command[commandStart]))
+            commandStart++;
+
+        int commandEnd = commandStart;
+        while (commandEnd < command.Length && !char.IsWhiteSpace(command[commandEnd]))
+            commandEnd++;
+
+        ReadOnlySpan<char> commandName = command.AsSpan(commandStart, commandEnd - commandStart);
+        if (!commandName.Equals("svgpng", StringComparison.OrdinalIgnoreCase) &&
+            !commandName.Equals("svgwebp", StringComparison.OrdinalIgnoreCase))
+            return command;
+
+        const string rawMarker = "--svg-raw";
+        int markerIndex = command.IndexOf(rawMarker, commandEnd, StringComparison.Ordinal);
+        if (markerIndex < 0 ||
+            (markerIndex > 0 && !char.IsWhiteSpace(command[markerIndex - 1])) ||
+            markerIndex + rawMarker.Length >= command.Length ||
+            !char.IsWhiteSpace(command[markerIndex + rawMarker.Length]))
+            return command;
+
+        // Keep the marker in the validated prefix; only the literal payload is exempt.
+        return command[..(markerIndex + rawMarker.Length)];
+    }
+
+    internal static bool ContainsShellOperatorOutsideQuotes(string command)
+    {
+        // For SVG commands, the raw payload is data rather than command syntax. Inspect only
+        // the command/options before --svg-raw so XML entities such as &amp; and semicolons in
+        // embedded data are not mistaken for shell operators.
+        string commandSyntax = GetCommandSyntaxForValidation(command);
         char quote = '\0';
         bool escaping = false;
-        for (int index = 0; index < command.Length; index++)
+        for (int index = 0; index < commandSyntax.Length; index++)
         {
-            char current = command[index];
+            char current = commandSyntax[index];
             if (escaping)
             {
                 escaping = false;
@@ -111,7 +141,7 @@ internal sealed class AiImageSessionService
             }
             if (current is '\n' or '\r' or ';' or '|')
                 return true;
-            if (current == '&' && index + 1 < command.Length && command[index + 1] == '&')
+            if (current == '&' && index + 1 < commandSyntax.Length && commandSyntax[index + 1] == '&')
                 return true;
         }
         return false;

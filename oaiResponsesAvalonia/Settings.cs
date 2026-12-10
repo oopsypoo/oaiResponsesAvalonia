@@ -13,7 +13,11 @@ namespace oaiResponsesAvalonia
         public string ImagesFolder { get; set; } = "images";
         // A simple folder name stays under ImagesFolder for compatibility; an absolute path selects any location.
         public string SavedImagesFolder { get; set; } = "user";
+#if DEBUG
+        public bool ProtonDriveSyncEnabled { get; set; } = false;
+#else
         public bool ProtonDriveSyncEnabled { get; set; } = true;
+#endif
         public string ProtonDriveCliPath { get; set; } = "proton-drive";
         public string ProtonDriveRemoteRoot { get; set; } = "/my-files/oaiResponsesAvalonia";
         public string ResponsesMarkdownTheme { get; set; } = "github.min.css";

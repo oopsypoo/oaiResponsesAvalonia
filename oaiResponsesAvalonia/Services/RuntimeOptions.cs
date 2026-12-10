@@ -12,8 +12,15 @@ public sealed record RuntimeOptions(bool NoSync = false, bool Offline = false, b
     public bool NetworkEnabled => !Offline;
     public bool OpenAiEnabled => NetworkEnabled;
 
-    public bool IsSyncEnabled(AppSettings settings) =>
-        !Offline && !NoSync && settings.ProtonDriveSyncEnabled;
+    public bool IsSyncEnabled(AppSettings settings)
+    {
+#if DEBUG
+        // Debug builds use disposable local data and must never touch the live Proton sync area.
+        return false;
+#else
+        return !Offline && !NoSync && settings.ProtonDriveSyncEnabled;
+#endif
+    }
 
     public static string[] FilterFrameworkArguments(string[] args) => args
         .Where(arg => !string.Equals(arg, "--offline", StringComparison.OrdinalIgnoreCase)

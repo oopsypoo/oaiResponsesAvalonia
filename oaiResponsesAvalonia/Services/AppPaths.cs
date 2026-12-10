@@ -25,6 +25,9 @@ namespace oaiResponsesAvalonia.Services
 
         private static string GetDataDirectory()
         {
+#if DEBUG
+            return Path.Combine(Path.GetTempPath(), ApplicationDirectoryName, "Debug");
+#else
             string localApplicationData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             if (string.IsNullOrWhiteSpace(localApplicationData))
             {
@@ -35,6 +38,7 @@ namespace oaiResponsesAvalonia.Services
             }
 
             return Path.Combine(localApplicationData, ApplicationDirectoryName);
+#endif
         }
     }
 }

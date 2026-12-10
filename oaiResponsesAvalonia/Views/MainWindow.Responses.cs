@@ -2536,7 +2536,10 @@ The assistant wants to replace text in an existing file.
         private async void MainWindow_Closing(object? sender, WindowClosingEventArgs e)
         {
             if (_allowCloseAfterProtonSync || !RuntimeOptions.Current.IsSyncEnabled(_settings))
+            {
+                NativeWebViewShutdown.Detach(wvResponsesResponse);
                 return;
+            }
 
             e.Cancel = true;
             if (_shutdownSyncRunning)

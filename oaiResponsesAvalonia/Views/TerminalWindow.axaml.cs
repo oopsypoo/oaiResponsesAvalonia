@@ -42,6 +42,7 @@ public sealed partial class TerminalWindow : Window
             TerminalWebView.NavigationCompleted += TerminalWebView_NavigationCompleted;
             TerminalWebView.Navigate(_assetServer.IndexUri);
         };
+        Closing += (_, _) => NativeWebViewShutdown.Detach(TerminalWebView);
         Closed += TerminalWindow_Closed;
     }
 

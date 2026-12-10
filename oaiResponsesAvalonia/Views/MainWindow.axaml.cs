@@ -264,8 +264,6 @@ public partial class MainWindow : Window
             else if (RuntimeOptions.Current.NoLogs)
                 _appStatus.Set("No-logs mode: requests are standalone; database history is disabled.");
             await InitResponsesControlsAsync();
-            if (RuntimeOptions.Current.DatabaseEnabled)
-                await Task.Run(_mediaStorageService.MigrateLegacyMediaPaths);
             ApplyLogColumnVisibility();
             if (RuntimeOptions.Current.DatabaseEnabled)
                 await LoadInitialLogsAsync();

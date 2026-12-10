@@ -79,10 +79,6 @@ namespace oaiResponsesAvalonia
                 var json = File.ReadAllText(SettingsPath);
                 var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
 
-                // Migrate the previous built-in default while preserving explicitly chosen absolute paths.
-                if (string.Equals(settings.SavedImagesFolder, "User Images", StringComparison.OrdinalIgnoreCase))
-                    settings.SavedImagesFolder = "user";
-
                 return settings;
             }
             return new AppSettings();

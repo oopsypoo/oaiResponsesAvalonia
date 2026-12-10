@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using oaiResponsesAvalonia.Data;
 
 namespace oaiResponsesAvalonia.Services
 {
@@ -272,22 +271,18 @@ namespace oaiResponsesAvalonia.Services
             if (string.IsNullOrWhiteSpace(storedPath))
                 return null;
 
-            if (Path.IsPathRooted(storedPath) || IsWindowsAbsolutePath(storedPath))
-            {
-                if (File.Exists(storedPath))
-                    return storedPath;
-            }
+            string normalizedPath = storedPath.Replace('\\', '/');
+            const string mediaPrefix = "media/";
+            if (!normalizedPath.StartsWith(mediaPrefix, StringComparison.OrdinalIgnoreCase))
+                return null;
 
-            string fileName = GetPortableFileName(storedPath);
-            if (string.IsNullOrWhiteSpace(fileName))
-                return storedPath;
+            string fileName = normalizedPath.Substring(mediaPrefix.Length);
+            if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains('/'))
+                return null;
 
             string primaryFolder = IsImageFile(fileName) ? EnsureImagesFolder() : EnsureFilesFolder();
             string secondaryFolder = IsImageFile(fileName) ? EnsureFilesFolder() : EnsureImagesFolder();
             string managedPath = Path.Combine(primaryFolder, fileName);
-            
-            
-                
 
             if (File.Exists(managedPath))
                 return managedPath;
@@ -296,88 +291,14 @@ namespace oaiResponsesAvalonia.Services
             if (File.Exists(secondaryPath))
                 return secondaryPath;
 
-            if (Path.IsPathRooted(storedPath) || IsWindowsAbsolutePath(storedPath))
-                return storedPath;
-
             return managedPath;
         }
 
-        public int MigrateLegacyMediaPaths()
-        {
-            using var context = new AppDbContext();
-            var mediaFiles = context.Media.ToList();
-            int migratedCount = 0;
-
-            foreach (var media in mediaFiles)
-            {
-                string oldPath = media.LocalPath;
-                if (string.IsNullOrWhiteSpace(oldPath) ||
-                    oldPath.StartsWith("media/", StringComparison.OrdinalIgnoreCase) ||
-                    (!Path.IsPathRooted(oldPath) && !IsWindowsAbsolutePath(oldPath)))
-                {
-                    continue;
-                }
-
-                string? sourcePath = ResolveMediaPath(oldPath);
-                if (sourcePath == null || !File.Exists(sourcePath))
-                    continue;
-
-                string? storedPath = IsInImagesFolder(sourcePath) || IsInFilesFolder(sourcePath)
-                    ? ToStoredMediaPath(sourcePath)
-                    : ImportUserFile(sourcePath);
-
-                if (!string.IsNullOrWhiteSpace(storedPath) &&
-                    !string.Equals(oldPath, storedPath, StringComparison.Ordinal))
-                {
-                    media.LocalPath = storedPath;
-                    migratedCount++;
-                }
-            }
-
-            if (migratedCount > 0)
-                context.SaveChanges();
-
-            return migratedCount;
-        }
-
-        private bool IsInFilesFolder(string path)
-        {
-            string root = EnsureFilesFolder().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                + Path.DirectorySeparatorChar;
-            string fullPath = Path.GetFullPath(path);
-            StringComparison comparison = OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
-            return fullPath.StartsWith(root, comparison);
-        }
-
-        private bool IsInImagesFolder(string path)
-        {
-            string root = EnsureImagesFolder().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                + Path.DirectorySeparatorChar;
-            string fullPath = Path.GetFullPath(path);
-            StringComparison comparison = OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
-            return fullPath.StartsWith(root, comparison);
-        }
 
         private static string ToStoredMediaPath(string fullPath)
         {
             return "media/" + Path.GetFileName(fullPath);
         }
 
-        private static string GetPortableFileName(string path)
-        {
-            string normalized = path.Replace('\\', '/');
-            int lastSeparator = normalized.LastIndexOf('/');
-            return lastSeparator >= 0 ? normalized.Substring(lastSeparator + 1) : normalized;
-        }
-
-        private static bool IsWindowsAbsolutePath(string path)
-        {
-            return path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' &&
-                   (path[2] == '\\' || path[2] == '/');
-        }
     }
 }

@@ -39,6 +39,7 @@ public sealed partial class DocsWindow : Window
         _assetServer = MarkdownViewerAssetServer.Start(assetsDirectory);
         DocsWebView.NavigationCompleted += DocsWebView_NavigationCompleted;
         Opened += (_, _) => DocsWebView.Navigate(_assetServer.TemplateUri);
+        Closing += (_, _) => NativeWebViewShutdown.Detach(DocsWebView);
         Closed += DocsWindow_Closed;
 
         string docsDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "docs");

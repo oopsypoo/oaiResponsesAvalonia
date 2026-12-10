@@ -77,20 +77,6 @@ namespace oaiResponsesAvalonia.Data
 
             AppPaths.EnsureDataDirectory();
 
-            if (!File.Exists(DatabaseFilePath) && File.Exists(AppPaths.LegacyDatabaseFilePath))
-            {
-                File.Copy(AppPaths.LegacyDatabaseFilePath, DatabaseFilePath);
-
-                foreach (string suffix in new[] { "-wal", "-shm" })
-                {
-                    string legacySidecar = AppPaths.LegacyDatabaseFilePath + suffix;
-                    if (File.Exists(legacySidecar))
-                    {
-                        File.Copy(legacySidecar, DatabaseFilePath + suffix);
-                    }
-                }
-            }
-
             string? folder = Path.GetDirectoryName(DatabaseFilePath);
             if (!string.IsNullOrWhiteSpace(folder))
             {

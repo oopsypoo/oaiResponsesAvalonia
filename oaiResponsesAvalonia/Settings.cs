@@ -74,11 +74,6 @@ namespace oaiResponsesAvalonia
         {
             AppPaths.EnsureDataDirectory();
 
-            if (!File.Exists(SettingsPath) && File.Exists(AppPaths.LegacySettingsFilePath))
-            {
-                File.Copy(AppPaths.LegacySettingsFilePath, SettingsPath);
-            }
-
             if (File.Exists(SettingsPath))
             {
                 var json = File.ReadAllText(SettingsPath);

@@ -71,7 +71,7 @@ namespace oaiResponsesAvalonia
 
         public static bool Exists()
         {
-            return File.Exists(FilePath) || File.Exists(AppPaths.LegacyModelsFilePath);
+            return File.Exists(FilePath);
         }
 
         public static List<string> Load()
@@ -79,14 +79,7 @@ namespace oaiResponsesAvalonia
             AppPaths.EnsureDataDirectory();
 
             if (!File.Exists(FilePath))
-            {
-                if (!File.Exists(AppPaths.LegacyModelsFilePath))
-                    return new List<string>();
-
-                var legacyModels = Normalize(File.ReadAllLines(AppPaths.LegacyModelsFilePath));
-                Save(legacyModels);
-                return legacyModels;
-            }
+                return new List<string>();
 
             return Normalize(JsonSerializer.Deserialize<List<string>>(File.ReadAllText(FilePath)) ?? new List<string>());
         }
@@ -114,8 +107,6 @@ namespace oaiResponsesAvalonia
             if (File.Exists(FilePath))
                 File.Delete(FilePath);
 
-            if (File.Exists(AppPaths.LegacyModelsFilePath))
-                File.Delete(AppPaths.LegacyModelsFilePath);
         }
 
         public static bool HasContent()

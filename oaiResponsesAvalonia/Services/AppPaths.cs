@@ -14,9 +14,6 @@ namespace oaiResponsesAvalonia.Services
         
         public static string ImagesDirectory => Path.Combine(DataDirectory, "images");
         public static string FilesDirectory => Path.Combine(DataDirectory, "files");
-        public static string LegacySettingsFilePath => Path.Combine(AppContext.BaseDirectory, "settings.json");
-        public static string LegacyDatabaseFilePath => Path.Combine(AppContext.BaseDirectory, "localhistory.db");
-        public static string LegacyModelsFilePath => Path.Combine(AppContext.BaseDirectory, "available_models.txt");
 
         public static void EnsureDataDirectory()
         {

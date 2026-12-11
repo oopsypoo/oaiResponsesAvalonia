@@ -439,7 +439,7 @@ namespace oaiResponsesAvalonia
         }
 
         //Set static, because of availability.It's called upon many times. Use GetDefaultAllowedExtensionsCsv()
-        private static string _developerAllowedExtensionsCsv = ".cs,.xaml,.axaml,.csproj,.sln,.slnx,.json,.xml,.md,.config,.props,.targets,.js,.css,.html";
+        private static string _developerAllowedExtensionsCsv = ".cs,.xaml,.axaml,.csproj,.sln,.slnx,.json,.xml,.md,.config,.props,.targets,.js,.css,.html,.svg";
         /// <summary>
         /// Returns a comma-separated list of the default allowed file extensions for developers.
         /// </summary>

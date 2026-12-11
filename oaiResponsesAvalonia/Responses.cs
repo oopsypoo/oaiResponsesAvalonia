@@ -237,6 +237,11 @@ namespace oaiResponsesAvalonia
                         - Do not assume access outside the configured workspace root.
                         - Only write files inside the configured workspace root.
                         - Writable file types follow the same allowed extensions as readable file types.
+                         - After a successful write or edit of an .html, .htm, .css, or .svg file, call validate_web_file on that path and summarize the result. If vnu is unavailable or validation cannot run, clearly state that validation was not performed; recommend local vnu and, if useful, mention the W3C Nu checker for HTML/SVG and W3C CSS Validator. Never upload workspace files or perform online validation.
+                         - After a successful write or edit of a .js file, call check_javascript_syntax on that path and summarize the result. This uses Node.js --check to parse syntax only; it does not run the file or perform linting/testing. If Node.js is unavailable or the check cannot run, clearly say no syntax check was performed and briefly recommend installing Node.js.
+                         - When the user explicitly asks to check JavaScript syntax, use check_javascript_syntax even if no write just occurred. Do not describe a syntax check as a full lint or test.
+                         - When the user explicitly asks to validate a supported web file, use validate_web_file even if no write just occurred. vnu does not validate JavaScript; do not claim .js files were validated.
+                         - Only call preview_web_project when the user explicitly asks to open/preview a web project or page. Choose the project folder and HTML entry file from workspace files; default entry is index.html. This serves static files read-only on loopback in the application's NativeWebView and stops the server when its window closes. Do not claim it starts a framework development server. Previewed HTML and JavaScript execute in the WebView.
                         - If approval is ambiguous, ask for clarification.";
         }
         private static bool IsWriteDeveloperTool(string toolName)
@@ -439,6 +444,58 @@ namespace oaiResponsesAvalonia
                     }
                 });
             }
+
+            tools.Add(new
+            {
+                type = "function",
+                name = "validate_web_file",
+                description = "Run an already-installed local vnu validator against an allowed workspace-relative .html, .htm, .css, or .svg file. Checks PATH for vnu/vnu.sh/vnu.exe/vnu.bat, never downloads a validator, and never uploads files. If vnu is not found, returns that no validation was done and gives optional W3C validator references.",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        path = new { type = "string", description = "Relative path to an existing supported file inside the workspace root." }
+                    },
+                    required = new[] { "path" },
+                    additionalProperties = false
+                }
+            });
+
+            tools.Add(new
+            {
+                type = "function",
+                name = "preview_web_project",
+                description = "Only when the user explicitly asks to preview/open a web page, serve a static project folder read-only on loopback and open it in the application's NativeWebView window. Does not publish the project or run framework/build commands. JavaScript in the preview page executes in the WebView. The local server stops when the preview window closes.",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        folder = new { type = "string", description = "Workspace-relative project folder. Use an empty string for the workspace root." },
+                        entry_file = new { type = "string", description = "Optional HTML entry file relative to the selected folder; defaults to index.html." }
+                    },
+                    required = new[] { "folder" },
+                    additionalProperties = false
+                }
+            });
+
+            tools.Add(new
+            {
+                type = "function",
+                name = "check_javascript_syntax",
+                description = "Use an already-installed Node.js executable on PATH to syntax-check an allowed workspace-relative .js file with node --check. This parses the file without executing it and is not linting or testing. If Node.js is unavailable, reports that no syntax check was performed and recommends installing Node.js.",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        path = new { type = "string", description = "Relative path to an existing .js file inside the workspace root." }
+                    },
+                    required = new[] { "path" },
+                    additionalProperties = false
+                }
+            });
 
             if (developerToolsOptions.ListProjectFilesEnabled)
             {
@@ -820,7 +877,10 @@ namespace oaiResponsesAvalonia
                 new DotNetCliService(),
                 processManager);
             AiImageSessionService? aiImageSessionService = aiImageSessionActive ? new AiImageSessionService(PreviewImagePathsProvider) : null;
-            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService);
+            var webValidationToolService = new WebValidationToolService(developerToolsOptions, guard);
+            var javaScriptSyntaxToolService = new JavaScriptSyntaxToolService(developerToolsOptions, guard);
+            var webPreviewToolService = new WebPreviewToolService(guard);
+            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService, webPreviewToolService);
 
             // Stateless: the running input holds the full context, including the model's own output items.
             var currentInput = new List<object>(openAIContext);
@@ -1028,7 +1088,10 @@ namespace oaiResponsesAvalonia
                             guard,
                             new DotNetCliService(),
                             processManager);
-                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService);
+                        webValidationToolService = new WebValidationToolService(developerToolsOptions, guard);
+                        javaScriptSyntaxToolService = new JavaScriptSyntaxToolService(developerToolsOptions, guard);
+                        webPreviewToolService = new WebPreviewToolService(guard);
+                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService, webPreviewToolService);
 
                         if (onWorkspaceRootChangedAsync != null)
                             await onWorkspaceRootChangedAsync(createdWorkspaceRoot);

@@ -27,7 +27,7 @@ namespace oaiResponsesAvalonia.Services
         {
             "dotnet", "cargo", "rustc", "python", "python3", "pip", "pip3",
             "cmake", "ninja", "make", "gcc", "g++", "clang", "clang++",
-            "qmake", "qtpaths", "node", "npm", "git"
+            "qmake", "qtpaths", "node", "npm", "git", "vnu", "vnu.sh"
         };
 
         public EnvironmentCapabilityReport CreateReport(string? workspaceRoot)
@@ -46,11 +46,17 @@ namespace oaiResponsesAvalonia.Services
             report.AppendLine();
             report.AppendLine("Detected tools (available on PATH)");
 
+            bool vnuAvailable = false;
             foreach (string tool in CandidateTools)
             {
                 string? location = FindTool(tool);
                 report.AppendLine("- " + tool + ": " + (location ?? "not found"));
+                if ((tool == "vnu" || tool == "vnu.sh") && location is not null)
+                    vnuAvailable = true;
             }
+            report.AppendLine(vnuAvailable
+                ? "- vnu recommendation: a local validator was found on PATH; it can be used for HTML, CSS, and SVG checks."
+                : "- vnu recommendation: no vnu launcher was found on PATH. Installing a local vnu validator is recommended for HTML, CSS, and SVG checks; online checking may be added later.");
 
             report.AppendLine();
             report.AppendLine("Workspace contents and project files");

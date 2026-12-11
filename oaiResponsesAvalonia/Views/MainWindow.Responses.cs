@@ -1665,10 +1665,15 @@ namespace oaiResponsesAvalonia.Views
                 ResponsesState.DeveloperRequireApproval =
                     snapshot.RequireWriteConfirmation || snapshot.RequireExecutionConfirmation;
                 ResponsesState.DeveloperShowToolLogs = snapshot.ShowToolLogs;
+                const string previousDefaultAllowedExtensionsCsv =
+                    ".cs,.xaml,.axaml,.csproj,.sln,.slnx,.json,.xml,.md,.config,.props,.targets,.js,.css,.html";
+                var savedAllowedExtensionsCsv = snapshot.AllowedExtensionsCsv;
                 ResponsesState.DeveloperAllowedExtensionsCsv =
-                    string.IsNullOrWhiteSpace(snapshot.AllowedExtensionsCsv)
+                    string.IsNullOrWhiteSpace(savedAllowedExtensionsCsv) ||
+                    string.Equals(savedAllowedExtensionsCsv, previousDefaultAllowedExtensionsCsv,
+                        StringComparison.OrdinalIgnoreCase)
                         ? ResponsesPanelState.GetDefaultAllowedExtensionsCsv()
-                        : snapshot.AllowedExtensionsCsv;
+                        : savedAllowedExtensionsCsv;
             }
             catch
             {

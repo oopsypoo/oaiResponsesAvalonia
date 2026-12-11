@@ -9,6 +9,7 @@ namespace oaiResponsesAvalonia.Services
         private readonly ProjectSearchToolService _searchService;
         private readonly DotNetProjectToolService _dotNetProjectService;
         private readonly AiImageSessionService? _aiImageSessionService;
+        private readonly WebValidationToolService? _webValidationToolService;
 
         public LocalToolDispatcher(
             ProjectFileToolService fileService,
@@ -23,11 +24,22 @@ namespace oaiResponsesAvalonia.Services
             ProjectSearchToolService searchService,
             DotNetProjectToolService dotNetProjectService,
             AiImageSessionService? aiImageSessionService)
+            : this(fileService, searchService, dotNetProjectService, aiImageSessionService, null)
+        {
+        }
+
+        internal LocalToolDispatcher(
+            ProjectFileToolService fileService,
+            ProjectSearchToolService searchService,
+            DotNetProjectToolService dotNetProjectService,
+            AiImageSessionService? aiImageSessionService,
+            WebValidationToolService? webValidationToolService)
         {
             _fileService = fileService;
             _searchService = searchService;
             _dotNetProjectService = dotNetProjectService;
             _aiImageSessionService = aiImageSessionService;
+            _webValidationToolService = webValidationToolService;
         }
 
         public async Task<string> DispatchAsync(string toolName, string argumentsJson)
@@ -42,6 +54,11 @@ namespace oaiResponsesAvalonia.Services
                         GetString(root, "path"),
                         GetInt(root, "start_line"),
                         GetInt(root, "end_line"));
+
+                case "validate_web_file":
+                    return _webValidationToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "Local web validation is not enabled." })
+                        : await _webValidationToolService.ValidateProjectFileAsync(GetString(root, "path"));
 
                 case "search_project_text":
                     return _searchService.SearchProjectText(

@@ -237,6 +237,8 @@ namespace oaiResponsesAvalonia
                         - Do not assume access outside the configured workspace root.
                         - Only write files inside the configured workspace root.
                         - Writable file types follow the same allowed extensions as readable file types.
+                         - After a successful write or edit of an .html, .htm, .css, or .svg file, call validate_web_file on that path and summarize the result. If vnu is unavailable or validation cannot run, clearly state that validation was not performed; recommend local vnu and, if useful, mention the W3C Nu checker for HTML/SVG and W3C CSS Validator. Never upload workspace files or perform online validation.
+                         - When the user explicitly asks to validate a supported web file, use validate_web_file even if no write just occurred. vnu does not validate JavaScript; do not claim .js files were validated.
                         - If approval is ambiguous, ask for clarification.";
         }
         private static bool IsWriteDeveloperTool(string toolName)
@@ -439,6 +441,23 @@ namespace oaiResponsesAvalonia
                     }
                 });
             }
+
+            tools.Add(new
+            {
+                type = "function",
+                name = "validate_web_file",
+                description = "Run an already-installed local vnu validator against an allowed workspace-relative .html, .htm, .css, or .svg file. Checks PATH for vnu/vnu.sh/vnu.exe/vnu.bat, never downloads a validator, and never uploads files. If vnu is not found, returns that no validation was done and gives optional W3C validator references.",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        path = new { type = "string", description = "Relative path to an existing supported file inside the workspace root." }
+                    },
+                    required = new[] { "path" },
+                    additionalProperties = false
+                }
+            });
 
             if (developerToolsOptions.ListProjectFilesEnabled)
             {
@@ -820,7 +839,8 @@ namespace oaiResponsesAvalonia
                 new DotNetCliService(),
                 processManager);
             AiImageSessionService? aiImageSessionService = aiImageSessionActive ? new AiImageSessionService(PreviewImagePathsProvider) : null;
-            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService);
+            var webValidationToolService = new WebValidationToolService(developerToolsOptions, guard);
+            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService);
 
             // Stateless: the running input holds the full context, including the model's own output items.
             var currentInput = new List<object>(openAIContext);
@@ -1028,7 +1048,8 @@ namespace oaiResponsesAvalonia
                             guard,
                             new DotNetCliService(),
                             processManager);
-                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService);
+                        webValidationToolService = new WebValidationToolService(developerToolsOptions, guard);
+                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService);
 
                         if (onWorkspaceRootChangedAsync != null)
                             await onWorkspaceRootChangedAsync(createdWorkspaceRoot);

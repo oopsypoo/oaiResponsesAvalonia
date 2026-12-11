@@ -10,6 +10,7 @@ namespace oaiResponsesAvalonia.Services
         private readonly DotNetProjectToolService _dotNetProjectService;
         private readonly AiImageSessionService? _aiImageSessionService;
         private readonly WebValidationToolService? _webValidationToolService;
+        private readonly JavaScriptSyntaxToolService? _javaScriptSyntaxToolService;
 
         public LocalToolDispatcher(
             ProjectFileToolService fileService,
@@ -34,12 +35,24 @@ namespace oaiResponsesAvalonia.Services
             DotNetProjectToolService dotNetProjectService,
             AiImageSessionService? aiImageSessionService,
             WebValidationToolService? webValidationToolService)
+            : this(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, null)
+        {
+        }
+
+        internal LocalToolDispatcher(
+            ProjectFileToolService fileService,
+            ProjectSearchToolService searchService,
+            DotNetProjectToolService dotNetProjectService,
+            AiImageSessionService? aiImageSessionService,
+            WebValidationToolService? webValidationToolService,
+            JavaScriptSyntaxToolService? javaScriptSyntaxToolService)
         {
             _fileService = fileService;
             _searchService = searchService;
             _dotNetProjectService = dotNetProjectService;
             _aiImageSessionService = aiImageSessionService;
             _webValidationToolService = webValidationToolService;
+            _javaScriptSyntaxToolService = javaScriptSyntaxToolService;
         }
 
         public async Task<string> DispatchAsync(string toolName, string argumentsJson)
@@ -59,6 +72,11 @@ namespace oaiResponsesAvalonia.Services
                     return _webValidationToolService is null
                         ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "Local web validation is not enabled." })
                         : await _webValidationToolService.ValidateProjectFileAsync(GetString(root, "path"));
+
+                case "check_javascript_syntax":
+                    return _javaScriptSyntaxToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "JavaScript syntax checking is not enabled." })
+                        : await _javaScriptSyntaxToolService.CheckProjectFileAsync(GetString(root, "path"));
 
                 case "search_project_text":
                     return _searchService.SearchProjectText(

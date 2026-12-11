@@ -238,6 +238,8 @@ namespace oaiResponsesAvalonia
                         - Only write files inside the configured workspace root.
                         - Writable file types follow the same allowed extensions as readable file types.
                          - After a successful write or edit of an .html, .htm, .css, or .svg file, call validate_web_file on that path and summarize the result. If vnu is unavailable or validation cannot run, clearly state that validation was not performed; recommend local vnu and, if useful, mention the W3C Nu checker for HTML/SVG and W3C CSS Validator. Never upload workspace files or perform online validation.
+                         - After a successful write or edit of a .js file, call check_javascript_syntax on that path and summarize the result. This uses Node.js --check to parse syntax only; it does not run the file or perform linting/testing. If Node.js is unavailable or the check cannot run, clearly say no syntax check was performed and briefly recommend installing Node.js.
+                         - When the user explicitly asks to check JavaScript syntax, use check_javascript_syntax even if no write just occurred. Do not describe a syntax check as a full lint or test.
                          - When the user explicitly asks to validate a supported web file, use validate_web_file even if no write just occurred. vnu does not validate JavaScript; do not claim .js files were validated.
                         - If approval is ambiguous, ask for clarification.";
         }
@@ -453,6 +455,23 @@ namespace oaiResponsesAvalonia
                     properties = new
                     {
                         path = new { type = "string", description = "Relative path to an existing supported file inside the workspace root." }
+                    },
+                    required = new[] { "path" },
+                    additionalProperties = false
+                }
+            });
+
+            tools.Add(new
+            {
+                type = "function",
+                name = "check_javascript_syntax",
+                description = "Use an already-installed Node.js executable on PATH to syntax-check an allowed workspace-relative .js file with node --check. This parses the file without executing it and is not linting or testing. If Node.js is unavailable, reports that no syntax check was performed and recommends installing Node.js.",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        path = new { type = "string", description = "Relative path to an existing .js file inside the workspace root." }
                     },
                     required = new[] { "path" },
                     additionalProperties = false
@@ -840,7 +859,8 @@ namespace oaiResponsesAvalonia
                 processManager);
             AiImageSessionService? aiImageSessionService = aiImageSessionActive ? new AiImageSessionService(PreviewImagePathsProvider) : null;
             var webValidationToolService = new WebValidationToolService(developerToolsOptions, guard);
-            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService);
+            var javaScriptSyntaxToolService = new JavaScriptSyntaxToolService(developerToolsOptions, guard);
+            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService);
 
             // Stateless: the running input holds the full context, including the model's own output items.
             var currentInput = new List<object>(openAIContext);
@@ -1049,7 +1069,8 @@ namespace oaiResponsesAvalonia
                             new DotNetCliService(),
                             processManager);
                         webValidationToolService = new WebValidationToolService(developerToolsOptions, guard);
-                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService);
+                        javaScriptSyntaxToolService = new JavaScriptSyntaxToolService(developerToolsOptions, guard);
+                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService);
 
                         if (onWorkspaceRootChangedAsync != null)
                             await onWorkspaceRootChangedAsync(createdWorkspaceRoot);

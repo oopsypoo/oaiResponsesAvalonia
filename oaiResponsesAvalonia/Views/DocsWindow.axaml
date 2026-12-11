@@ -29,6 +29,11 @@
                       Background="Transparent"
                       ResizeDirection="Columns" />
         <Grid Grid.Column="2" RowDefinitions="Auto,*">
+            <TextBlock Grid.Row="0"
+                       x:Name="ViewerStatus"
+                       Margin="8,8,90,8"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
             <Button Grid.Row="0"
                     x:Name="FindButton"
                     Content="Find"

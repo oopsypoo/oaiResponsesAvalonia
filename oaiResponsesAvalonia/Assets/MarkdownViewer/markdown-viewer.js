@@ -148,11 +148,17 @@ window.markdownViewer = (function () {
             const text = textNode.nodeValue || "";
             const lowerText = text.toLocaleLowerCase();
             let fromIndex = 0;
+            const matches = [];
 
             while (fromIndex < lowerText.length) {
                 const matchIndex = lowerText.indexOf(normalizedQuery, fromIndex);
                 if (matchIndex < 0) break;
+                matches.push(matchIndex);
+                fromIndex = matchIndex + searchQuery.length;
+            }
 
+            const marks = [];
+            matches.reverse().forEach(function (matchIndex) {
                 const range = document.createRange();
                 range.setStart(textNode, matchIndex);
                 range.setEnd(textNode, matchIndex + searchQuery.length);
@@ -160,9 +166,9 @@ window.markdownViewer = (function () {
                 const mark = document.createElement("mark");
                 mark.className = "docs-search-match";
                 range.surroundContents(mark);
-                searchMarks.push(mark);
-                fromIndex = matchIndex + searchQuery.length;
-            }
+                marks.unshift(mark);
+            });
+            searchMarks.push(...marks);
         });
 
         activeSearchIndex = searchMarks.length ? 0 : -1;

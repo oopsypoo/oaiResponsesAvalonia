@@ -10,6 +10,7 @@ Notable changes to the project are recorded here. Release version numbers have n
 * Added a thorough guide to Proton Drive conversation-continuity sync workflows, limitations, conflicts, and recovery paths.
 * Added a Developer Tools function for running .NET project and solution tests with `dotnet test`.
 * Added `svgpng` for rendering static SVG markup to a transparent PNG, and `svgwebp` for generating animated WebP from SVG frames. Embedded SVG data-URI images are rasterized in memory, with per-render diagnostics saved for troubleshooting.
+* Added web development tools for local vnu validation of HTML, CSS, and SVG files; Node.js syntax checking of JavaScript files; and on-demand static project preview in an Avalonia `NativeWebView` window. Preview serves workspace files read-only on loopback and does not publish them or run a development server.
 
 ### Changed
 

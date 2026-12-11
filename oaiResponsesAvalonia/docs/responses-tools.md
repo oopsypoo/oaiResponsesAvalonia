@@ -56,6 +56,14 @@ The model is instructed to begin with `help`; command-specific help such as `con
 | `write_project_file` | Create or write a text file inside the workspace root. | Required: `path`, `content`. Optional: `create_if_missing`, `overwrite_existing`. | Requires developer tools enabled, `WriteProjectFileEnabled`, and not `ReadOnlyOnly`. Writes are limited by the application's allowed file types and workspace guard. Subject to write-confirmation settings. |
 | `replace_in_project_file` | Replace exact text in an existing allowed text file inside the workspace root. | Required: `path`, `find`, `replace`. Optional: `replace_all`, `expected_match_count` (at least 0). | Requires developer tools enabled, `ReplaceInProjectFileEnabled`, and not `ReadOnlyOnly`. Subject to write-confirmation settings. |
 
+### Web development tools
+
+| Function | Purpose | Inputs | Availability / effects |
+|---|---|---|---|
+| `validate_web_file` | Run an already-installed local vnu validator against one HTML (`.html`/`.htm`), CSS (`.css`), or SVG (`.svg`) workspace file. | Required: `path` (workspace-relative path). | Requires Developer Tools and an available workspace root. Checks `PATH` for `vnu`, `vnu.sh`, `vnu.exe`, or `vnu.bat`; it does not download a validator or upload files. If vnu is unavailable, reports that validation was not performed and provides optional W3C validator references. The AI is instructed to call this after creating/editing supported files and when the user explicitly asks for validation. Checks one file per call. |
+| `check_javascript_syntax` | Parse a workspace `.js` file using `node --check`; the file is not executed. | Required: `path` (workspace-relative path). | Requires Developer Tools and an available workspace root. Uses an installed Node.js executable on `PATH`. If Node.js is unavailable, reports that no syntax check was performed and recommends installing Node.js. This is syntax checking only, not linting or testing. The AI is instructed to call it after creating/editing `.js` files and when the user explicitly asks for a syntax check. |
+| `preview_web_project` | Serve a static project folder read-only on loopback and open it in the application’s Avalonia `NativeWebView` window. | Required: `folder` (workspace-relative; empty string means workspace root). Optional: `entry_file` (relative to folder; defaults to `index.html`). | Requires Developer Tools and an available workspace root. The AI is instructed to call it only when the user explicitly asks to preview/open a web page. The server is local and stops when the preview window closes; it does not publish files or run framework/build commands. Previewed HTML and JavaScript execute in the WebView. |
+
 ### .NET project operations
 
 | Function | Purpose | Inputs | Availability / effects |

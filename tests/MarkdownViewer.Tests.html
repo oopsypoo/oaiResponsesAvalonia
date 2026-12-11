@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<body>
+<div id="markdown-root"></div>
+<pre id="result">Not run</pre>
+<script src="../oaiResponsesAvalonia/Assets/MarkdownViewer/markdown-viewer.js"></script>
+<script>
+    const result = document.getElementById("result");
+    const root = document.getElementById("markdown-root");
+    try {
+        function assert(condition, message) {
+            if (!condition) throw new Error(message);
+        }
+
+        assert(typeof window.markdownViewer.setContent === "function", "Renderer is unavailable");
+        window.markdownViewer.setContent("<p>cat cat dog</p><p>cat</p>");
+        assert(root.textContent === "cat cat dogcat", "Document did not render");
+        assert(window.markdownViewer.findMatches("cat") === "3:1", "Expected three search matches");
+        assert(root.querySelectorAll("mark.docs-search-match").length === 3, "Matches were not highlighted");
+        assert(window.markdownViewer.moveToNextMatch(1) === "3:2", "Next match failed");
+        assert(window.markdownViewer.moveToNextMatch(-1) === "3:1", "Previous match failed");
+        assert(window.markdownViewer.findMatches("missing") === "0:0", "No-match search failed");
+        assert(window.markdownViewer.findMatches("cat") === "3:1", "Repeated search failed");
+        assert(window.markdownViewer.findMatches("") === "0:0", "Clear search failed");
+        assert(root.querySelectorAll("mark.docs-search-match").length === 0, "Highlights were not cleared");
+        assert(root.textContent === "cat cat dogcat", "Search changed document content");
+        result.textContent = "PASS";
+    } catch (error) {
+        result.textContent = "FAIL: " + error;
+    }
+</script>
+</body>
+</html>

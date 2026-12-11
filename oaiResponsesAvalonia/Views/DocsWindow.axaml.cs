@@ -57,12 +57,17 @@ public sealed partial class DocsWindow : Window
 
         if (DocsList.Items.Count > 0)
             DocsList.SelectedIndex = 0;
+        else
+            ViewerStatus.Text = $"No documentation files found in {docsDirectory}.";
     }
 
     private async void DocsWebView_NavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
         if (!e.IsSuccess)
+        {
+            ViewerStatus.Text = "Unable to load the documentation viewer.";
             return;
+        }
 
         try
         {
@@ -73,6 +78,7 @@ public sealed partial class DocsWindow : Window
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to initialize documentation viewer: {ex}");
+            ViewerStatus.Text = "Unable to initialize the documentation viewer.";
         }
     }
 
@@ -94,7 +100,7 @@ public sealed partial class DocsWindow : Window
         try
         {
             string? result = await DocsWebView.InvokeScript(
-                "Boolean(window.markdownViewer && typeof window.markdownViewer.setContent === 'function' && typeof window.markdownViewer.search === 'function') ? 1 : 0;");
+                "Boolean(window.markdownViewer && typeof window.markdownViewer.setContent === 'function') ? 1 : 0;");
             return string.Equals(result?.Trim().Trim('\"'), "1", StringComparison.Ordinal);
         }
         catch (InvalidOperationException ex) when (
@@ -119,14 +125,16 @@ public sealed partial class DocsWindow : Window
             string markdown = await File.ReadAllTextAsync(entry.FilePath);
             string htmlBody = Markdown.ToHtml(markdown, _markdownPipeline);
             string jsArgument = JsonSerializer.Serialize(htmlBody);
-            await DocsWebView.InvokeScript($"window.markdownViewer.setContent({jsArgument});");
-            await DocsWebView.InvokeScript("window.scrollTo(0, 0);");
+            await DocsWebView.InvokeScript($"window.markdownViewer.setContent({jsArgument}); 'ok';");
+            await DocsWebView.InvokeScript("window.scrollTo(0, 0); 'ok';");
+            ViewerStatus.Text = string.Empty;
             if (SearchBar.IsVisible && !string.IsNullOrWhiteSpace(SearchBox.Text))
                 await UpdateSearchAsync();
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to render documentation '{entry.FilePath}': {ex}");
+            ViewerStatus.Text = $"Unable to display documentation: {entry.Title}.";
         }
     }
 
@@ -202,13 +210,20 @@ public sealed partial class DocsWindow : Window
         try
         {
             string query = JsonSerializer.Serialize(SearchBox.Text ?? string.Empty);
-            string? result = await DocsWebView.InvokeScript($"window.markdownViewer.search({query});");
+            string? result = await DocsWebView.InvokeScript($"window.markdownViewer.findMatches({query});");
             if (requestVersion == _searchRequestVersion)
-                UpdateSearchStatus(result);
+            {
+                if (string.IsNullOrWhiteSpace(SearchBox.Text))
+                    SearchStatus.Text = string.Empty;
+                else
+                    UpdateSearchStatus(result);
+            }
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to search documentation: {ex}");
+            if (requestVersion == _searchRequestVersion)
+                SearchStatus.Text = "Search unavailable";
         }
     }
 
@@ -220,12 +235,13 @@ public sealed partial class DocsWindow : Window
         try
         {
             string? result = await DocsWebView.InvokeScript(
-                $"window.markdownViewer.moveSearch({direction.ToString(CultureInfo.InvariantCulture)});");
+                $"window.markdownViewer.moveToNextMatch({direction.ToString(CultureInfo.InvariantCulture)});");
             UpdateSearchStatus(result);
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Failed to move through documentation search results: {ex}");
+            SearchStatus.Text = "Search unavailable";
         }
     }
 
@@ -234,8 +250,8 @@ public sealed partial class DocsWindow : Window
         string normalized = result?.Trim().Trim('\"') ?? string.Empty;
         string[] values = normalized.Split(':');
         if (values.Length == 2 &&
-            int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int current) &&
-            int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int total))
+            int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int total) &&
+            int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int current))
         {
             SearchStatus.Text = total == 0 ? "No matches" : $"{current} of {total}";
         }
@@ -253,11 +269,12 @@ public sealed partial class DocsWindow : Window
         {
             try
             {
-                await DocsWebView.InvokeScript("window.markdownViewer.clearSearch();");
+                await DocsWebView.InvokeScript("window.markdownViewer.findMatches('');");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Failed to clear documentation search: {ex}");
+                ViewerStatus.Text = "Unable to clear documentation search highlights.";
             }
         }
 

@@ -241,6 +241,7 @@ namespace oaiResponsesAvalonia
                          - After a successful write or edit of a .js file, call check_javascript_syntax on that path and summarize the result. This uses Node.js --check to parse syntax only; it does not run the file or perform linting/testing. If Node.js is unavailable or the check cannot run, clearly say no syntax check was performed and briefly recommend installing Node.js.
                          - When the user explicitly asks to check JavaScript syntax, use check_javascript_syntax even if no write just occurred. Do not describe a syntax check as a full lint or test.
                          - When the user explicitly asks to validate a supported web file, use validate_web_file even if no write just occurred. vnu does not validate JavaScript; do not claim .js files were validated.
+                         - Only call preview_web_project when the user explicitly asks to open/preview a web project or page. Choose the project folder and HTML entry file from workspace files; default entry is index.html. This serves static files read-only on loopback in the application's NativeWebView and stops the server when its window closes. Do not claim it starts a framework development server. Previewed HTML and JavaScript execute in the WebView.
                         - If approval is ambiguous, ask for clarification.";
         }
         private static bool IsWriteDeveloperTool(string toolName)
@@ -457,6 +458,24 @@ namespace oaiResponsesAvalonia
                         path = new { type = "string", description = "Relative path to an existing supported file inside the workspace root." }
                     },
                     required = new[] { "path" },
+                    additionalProperties = false
+                }
+            });
+
+            tools.Add(new
+            {
+                type = "function",
+                name = "preview_web_project",
+                description = "Only when the user explicitly asks to preview/open a web page, serve a static project folder read-only on loopback and open it in the application's NativeWebView window. Does not publish the project or run framework/build commands. JavaScript in the preview page executes in the WebView. The local server stops when the preview window closes.",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        folder = new { type = "string", description = "Workspace-relative project folder. Use an empty string for the workspace root." },
+                        entry_file = new { type = "string", description = "Optional HTML entry file relative to the selected folder; defaults to index.html." }
+                    },
+                    required = new[] { "folder" },
                     additionalProperties = false
                 }
             });
@@ -860,7 +879,8 @@ namespace oaiResponsesAvalonia
             AiImageSessionService? aiImageSessionService = aiImageSessionActive ? new AiImageSessionService(PreviewImagePathsProvider) : null;
             var webValidationToolService = new WebValidationToolService(developerToolsOptions, guard);
             var javaScriptSyntaxToolService = new JavaScriptSyntaxToolService(developerToolsOptions, guard);
-            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService);
+            var webPreviewToolService = new WebPreviewToolService(guard);
+            var dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService, webPreviewToolService);
 
             // Stateless: the running input holds the full context, including the model's own output items.
             var currentInput = new List<object>(openAIContext);
@@ -1070,7 +1090,8 @@ namespace oaiResponsesAvalonia
                             processManager);
                         webValidationToolService = new WebValidationToolService(developerToolsOptions, guard);
                         javaScriptSyntaxToolService = new JavaScriptSyntaxToolService(developerToolsOptions, guard);
-                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService);
+                        webPreviewToolService = new WebPreviewToolService(guard);
+                        dispatcher = new LocalToolDispatcher(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService, webPreviewToolService);
 
                         if (onWorkspaceRootChangedAsync != null)
                             await onWorkspaceRootChangedAsync(createdWorkspaceRoot);

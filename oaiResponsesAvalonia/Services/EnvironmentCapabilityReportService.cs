@@ -57,13 +57,13 @@ namespace oaiResponsesAvalonia.Services
             bool vnuAvailable = webTools.VnuEnabled && WebToolRegistry.Resolve("vnu", webTools) is not null;
             report.AppendLine(vnuAvailable
                 ? "- vnu recommendation: a local validator is configured or available on PATH; it can be used for HTML, CSS, and SVG checks."
-                : "- vnu recommendation: no enabled local vnu launcher was found. Configure or install one in File > Settings for HTML, CSS, and SVG checks.");
+                : "- vnu recommendation: no enabled local vnu launcher was found. Configure or install one in File > Settings > Web Tools for HTML, CSS, and SVG checks.");
             report.AppendLine();
             report.AppendLine("Known web tools (configured paths take priority; otherwise known aliases are searched on PATH)");
             foreach ((string id, string label) in new[] { ("linkinator", "Linkinator"), ("lychee", "Lychee"), ("w3c", "W3C Link Checker"), ("vnu", "vnu"), ("node", "Node.js") })
             {
                 string? location = WebToolRegistry.Resolve(id, webTools);
-                report.AppendLine($"- {label}: {(WebToolRegistry.IsEnabled(id, webTools) ? location ?? "not found" : "disabled in File > Settings")}");
+                report.AppendLine($"- {label}: {(WebToolRegistry.IsEnabled(id, webTools) ? location ?? "not found" : "disabled in File > Settings > Web Tools")}");
             }
             report.AppendLine($"- Built-in local link-check fallback: {(webTools.LocalFallbackEnabled ? "enabled (limited)" : "disabled")}");
             report.AppendLine($"- Link-checker priority: {webTools.LinkCheckerPriority}");

@@ -30,46 +30,8 @@
           <TextBox x:Name="FilesTextBox" Width="420" Text="{Binding FilesFolder}" VerticalAlignment="Center"/>
           <Button Content="Browse" Width="80" Margin="8,0,0,0" Click="BrowseFiles_Click"/>
         </StackPanel>
-        <Button Content="Proton Sync..." HorizontalAlignment="Left" Margin="0,8,0,10" Click="OpenProtonSync_Click" ToolTip.Tip="Configure Proton Drive authentication and synchronization."/>
-
-        <TextBlock Text="Web development tools" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
-        <TextBlock Text="Configure trusted local tools. Blank paths use known command names on PATH. Tool paths stay in this app's local settings." TextWrapping="Wrap" Margin="0,0,0,8"/>
-
-        <CheckBox Content="Linkinator — recursive project link checking" IsChecked="{Binding WebTools.LinkinatorEnabled}"/>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="LinkinatorPathTextBox" Text="{Binding WebTools.LinkinatorPath}" PlaceholderText="Auto-detect: linkinator / linkinator-linux / linkinator-win.exe" HorizontalAlignment="Stretch" MinWidth="420"/>
-          <Button Content="Browse" Tag="LinkinatorPathTextBox" Click="BrowseTool_Click"/>
-        </StackPanel>
-
-        <CheckBox Content="Lychee — alternative local and website link checker" IsChecked="{Binding WebTools.LycheeEnabled}" Margin="0,8,0,0"/>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="LycheePathTextBox" Text="{Binding WebTools.LycheePath}" PlaceholderText="Auto-detect: lychee" HorizontalAlignment="Stretch" MinWidth="420"/>
-          <Button Content="Browse" Tag="LycheePathTextBox" Click="BrowseTool_Click"/>
-        </StackPanel>
-
-        <CheckBox Content="W3C Link Checker — URL/website checks (not a folder scanner)" IsChecked="{Binding WebTools.W3cLinkCheckerEnabled}" Margin="0,8,0,0"/>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="W3cLinkCheckerPathTextBox" Text="{Binding WebTools.W3cLinkCheckerPath}" PlaceholderText="Auto-detect: checklink" MinWidth="420"/>
-          <Button Content="Browse" Tag="W3cLinkCheckerPathTextBox" Click="BrowseTool_Click"/>
-        </StackPanel>
-
-        <CheckBox Content="vnu — HTML, CSS, and SVG validation" IsChecked="{Binding WebTools.VnuEnabled}" Margin="0,8,0,0"/>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="VnuPathTextBox" Text="{Binding WebTools.VnuPath}" PlaceholderText="Auto-detect: vnu / vnu.sh / vnu.exe / vnu.bat" MinWidth="420"/>
-          <Button Content="Browse" Tag="VnuPathTextBox" Click="BrowseTool_Click"/>
-        </StackPanel>
-
-        <CheckBox Content="Node.js — JavaScript syntax checking" IsChecked="{Binding WebTools.NodeEnabled}" Margin="0,8,0,0"/>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="NodePathTextBox" Text="{Binding WebTools.NodePath}" PlaceholderText="Auto-detect: node / node.exe" MinWidth="420"/>
-          <Button Content="Browse" Tag="NodePathTextBox" Click="BrowseTool_Click"/>
-        </StackPanel>
-
-        <CheckBox Content="Enable the limited built-in local link-check fallback" IsChecked="{Binding WebTools.LocalFallbackEnabled}" Margin="0,8,0,0"/>
-        <TextBlock Text="Link-checker preference order (comma-separated): linkinator, lychee, w3c, local" Margin="0,8,0,0"/>
-        <TextBox Text="{Binding WebTools.LinkCheckerPriority}"/>
-        <Button Content="Test configured / detected tools" HorizontalAlignment="Left" Margin="0,10,0,0" Click="TestWebTools_Click"/>
-        <TextBlock x:Name="ToolTestResultTextBlock" TextWrapping="Wrap" Margin="0,4,0,8"/>
+        <Button Content="Proton Sync..." HorizontalAlignment="Left" Margin="0,8,0,4" Click="OpenProtonSync_Click" ToolTip.Tip="Configure Proton Drive authentication and synchronization."/>
+        <Button Content="Web Tools..." HorizontalAlignment="Left" Margin="0,4,0,10" Click="OpenWebTools_Click" ToolTip.Tip="Configure local validators, link checkers, and JavaScript tools available to the AI."/>
       </StackPanel>
     </ScrollViewer>
     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">

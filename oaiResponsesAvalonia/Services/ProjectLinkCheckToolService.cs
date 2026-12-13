@@ -70,7 +70,7 @@ namespace oaiResponsesAvalonia.Services
                     ok = true,
                     link_check_performed = false,
                     status = "checker_unavailable",
-                    recommendation = "No configured link checker was found. Configure Linkinator or Lychee in File > Settings > Web development tools. The W3C Link Checker checks a reachable URL, not a local folder."
+                    recommendation = "No configured link checker was found. Configure Linkinator or Lychee in File > Settings > Web Tools.... The W3C Link Checker checks a reachable URL, not a local folder."
                 });
             }
             catch (Exception ex)
@@ -255,7 +255,7 @@ namespace oaiResponsesAvalonia.Services
                 status = findings.Count == 0 ? "no_missing_local_references_found" : "broken_local_references_found",
                 checker = "built-in limited local fallback",
                 professional_checker_recommended = true,
-                recommendation = "For comprehensive crawling, external URL checks, redirects, and broader parsing, configure Linkinator or Lychee in File > Settings > Web development tools.",
+                recommendation = "For comprehensive crawling, external URL checks, redirects, and broader parsing, configure Linkinator or Lychee in File > Settings > Web Tools....",
                 files_scanned = selectedFiles.Length,
                 references_link_check_performed = references,
                 external_references_not_link_check_performed = skippedExternal,

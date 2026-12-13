@@ -11,10 +11,11 @@ Notable changes to the project are recorded here. Release version numbers have n
 * Added a Developer Tools function for running .NET project and solution tests with `dotnet test`.
 * Added `svgpng` for rendering static SVG markup to a transparent PNG, and `svgwebp` for generating animated WebP from SVG frames. Embedded SVG data-URI images are rasterized in memory, with per-render diagnostics saved for troubleshooting.
 * Added web development tools for local vnu validation of HTML, CSS, and SVG files; Node.js syntax checking of JavaScript files; and on-demand static project preview in an Avalonia `NativeWebView` window. Preview serves workspace files read-only on loopback and does not publish them or run a development server.
-* Added File > Settings configuration and discovery for known web tools (Linkinator, Lychee, W3C Link Checker, vnu, and Node.js), including executable paths, enable switches, a tool test action, and link-checker priority. Added AI-assisted project link checking with professional checker adapters and a clearly labelled limited local fallback.
+* Added configuration and discovery for known web tools (Linkinator, Lychee, W3C Link Checker, vnu, and Node.js), including executable paths, enable switches, a tool test action, and link-checker priority. Added AI-assisted project link checking with professional checker adapters and a clearly labelled limited local fallback.
 
 ### Changed
 
+* Moved web-tool configuration into a dedicated Web Development Tools window, opened by a button beneath Proton Sync in File > Settings.
 * Updated `svgpng` and `svgwebp` to accept unquoted SVG markup after `--svg-raw` as literal payload. Shell-operator validation now applies only before that marker, preserving SVG content such as XML quotes, apostrophes, `\&amp;`, and semicolons; AI tool instructions recommend this form.
 * Renamed the Available Tools option to **AI Image Editing**, added an explanatory tooltip, and documented the tool's behavior and boundaries in [the Responses tools guide](oaiResponsesAvalonia/docs/responses-tools.md).
 * Rewrote the project README to describe the application and its current capabilities.

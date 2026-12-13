@@ -76,7 +76,7 @@ namespace oaiResponsesAvalonia.Services
 
                 if (!_options.WebTools.VnuEnabled)
                 {
-                    return JsonSerializer.Serialize(new { ok = true, validated = false, status = "validator_disabled", path, message = "vnu is disabled in File > Settings > Web development tools; no validation was performed." });
+                    return JsonSerializer.Serialize(new { ok = true, validated = false, status = "validator_disabled", path, message = "vnu is disabled in File > Settings > Web Tools...; no validation was performed." });
                 }
 
                 VnuLauncher? launcher = FindVnuLauncher(_options.WebTools);
@@ -89,7 +89,7 @@ namespace oaiResponsesAvalonia.Services
                         status = "validator_not_found",
                         path,
                         message = "No enabled local vnu launcher was found in the configured path or on PATH; no validation was performed.",
-                        recommendation = "Install vnu, then configure its executable path in File > Settings > Web development tools (or make a known vnu launcher available on PATH). Alternatively, use the W3C Nu checker for HTML/SVG or the W3C CSS Validator.",
+                        recommendation = "Install vnu, then configure its executable path in File > Settings > Web Tools... (or make a known vnu launcher available on PATH). Alternatively, use the W3C Nu checker for HTML/SVG or the W3C CSS Validator.",
                         online_validators = new
                         {
                             html_and_svg = "https://validator.w3.org/nu/",
@@ -125,7 +125,8 @@ namespace oaiResponsesAvalonia.Services
 
             if (launcher.IsBatchFile)
             {
-                if (ContainsCmdMetacharacters(launcher.Path) || ContainsCmdMetacharacters(fullPath))
+                if (ContainsCmdMetacharacters(launcher.Path) || ContainsCmdMetacharacters(fullPath) ||
+                    launcher.Path.Contains('\"') || fullPath.Contains('\"'))
                 {
                     return JsonSerializer.Serialize(new
                     {
@@ -138,11 +139,10 @@ namespace oaiResponsesAvalonia.Services
                     });
                 }
 
-                string command = $"\"\"{launcher.Path}\" --stdout --format json --{format} \"{fullPath}\"\"";
-                startInfo.ArgumentList.Add("/d");
-                startInfo.ArgumentList.Add("/s");
-                startInfo.ArgumentList.Add("/c");
-                startInfo.ArgumentList.Add(command);
+                // cmd.exe /s /c has special quote-stripping rules. Build its command line
+                // as raw Arguments rather than passing a quoted command through ArgumentList,
+                // which adds another Windows quoting layer around the whole command.
+                startInfo.Arguments = $"/d /s /c \"\"{launcher.Path}\" --stdout --format json --{format} \"{fullPath}\"\"";
             }
             else
             {

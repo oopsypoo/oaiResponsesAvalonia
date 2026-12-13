@@ -241,7 +241,7 @@ namespace oaiResponsesAvalonia
                          - After a successful write or edit of a .js file, call check_javascript_syntax on that path and summarize the result. This uses Node.js --check to parse syntax only; it does not run the file or perform linting/testing. If Node.js is unavailable or the check cannot run, clearly say no syntax check was performed and briefly recommend installing Node.js.
                          - When the user explicitly asks to check JavaScript syntax, use check_javascript_syntax even if no write just occurred. Do not describe a syntax check as a full lint or test.
                          - When the user explicitly asks to validate a supported web file, use validate_web_file even if no write just occurred. vnu does not validate JavaScript; do not claim .js files were validated.
-                         - When the user explicitly asks to check links in a project, use check_project_links. It follows the configured checker priority from File > Settings; clearly identify whether Linkinator, Lychee, W3C Link Checker, or the limited built-in fallback performed the check. Do not present the fallback as a professional checker, and state that it cannot validate external URLs.
+                         - When the user explicitly asks to check links in a project, use check_project_links. It follows the configured checker priority from File > Settings > Web Tools; clearly identify whether Linkinator, Lychee, W3C Link Checker, or the limited built-in fallback performed the check. Do not present the fallback as a professional checker, and state that it cannot validate external URLs.
                          - Only call preview_web_project when the user explicitly asks to open/preview a web project or page. Choose the project folder and HTML entry file from workspace files; default entry is index.html. This serves static files read-only on loopback in the application's NativeWebView and stops the server when its window closes. Do not claim it starts a framework development server. Previewed HTML and JavaScript execute in the WebView.
                         - If approval is ambiguous, ask for clarification.";
         }
@@ -450,7 +450,7 @@ namespace oaiResponsesAvalonia
             {
                 type = "function",
                 name = "validate_web_file",
-                description = "Run an already-installed local vnu validator against an allowed workspace-relative .html, .htm, .css, or .svg file. Uses the configured path in File > Settings first, then checks known vnu aliases on PATH; never downloads a validator or uploads files. If vnu is not found, returns that no validation was done and gives optional W3C validator references.",
+                description = "Run an already-installed local vnu validator against an allowed workspace-relative .html, .htm, .css, or .svg file. Uses the configured path in File > Settings > Web Tools first, then checks known vnu aliases on PATH; never downloads a validator or uploads files. If vnu is not found, returns that no validation was done and gives optional W3C validator references.",
                 parameters = new
                 {
                     type = "object",
@@ -467,7 +467,7 @@ namespace oaiResponsesAvalonia
             {
                 type = "function",
                 name = "check_project_links",
-                description = "When asked to check project links, scan a workspace-relative folder using the enabled checker priority configured in File > Settings. Prefers installed Linkinator or Lychee; W3C Link Checker is used only with an explicit reachable website_url. The built-in fallback checks a limited set of local HTML/CSS references and does not check external URLs. Never downloads a checker.",
+                description = "When asked to check project links, scan a workspace-relative folder using the enabled checker priority configured in File > Settings > Web Tools. Prefers installed Linkinator or Lychee; W3C Link Checker is used only with an explicit reachable website_url. The built-in fallback checks a limited set of local HTML/CSS references and does not check external URLs. Never downloads a checker.",
                 parameters = new
                 {
                     type = "object",
@@ -506,7 +506,7 @@ namespace oaiResponsesAvalonia
             {
                 type = "function",
                 name = "check_javascript_syntax",
-                description = "Use an already-installed Node.js executable to syntax-check an allowed workspace-relative .js file with node --check; the configured path in File > Settings takes precedence over known PATH aliases. This parses the file without executing it and is not linting or testing. If Node.js is unavailable, reports that no syntax check was performed and recommends installing Node.js.",
+                description = "Use an already-installed Node.js executable to syntax-check an allowed workspace-relative .js file with node --check; the configured path in File > Settings > Web Tools takes precedence over known PATH aliases. This parses the file without executing it and is not linting or testing. If Node.js is unavailable, reports that no syntax check was performed and recommends installing Node.js.",
                 parameters = new
                 {
                     type = "object",

@@ -1,11 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 using oaiResponsesAvalonia.Services;
 using System;
-using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace oaiResponsesAvalonia.Views
@@ -29,6 +26,11 @@ namespace oaiResponsesAvalonia.Views
         private async void OpenProtonSync_Click(object? sender, RoutedEventArgs e)
         {
             await new ProtonSyncWindow(Settings).ShowDialog(this);
+        }
+
+        private async void OpenWebTools_Click(object? sender, RoutedEventArgs e)
+        {
+            await new WebToolsWindow(Settings).ShowDialog(this);
         }
 
         private async void BrowseAppRoot_Click(object sender, RoutedEventArgs e)
@@ -156,102 +158,8 @@ namespace oaiResponsesAvalonia.Views
             FilesTextBox.Text = Path.Combine(appRoot, "files");
         }
 
-        private async void BrowseTool_Click(object? sender, RoutedEventArgs e)
-        {
-            if (sender is not Button { Tag: string targetName } || this.FindControl<TextBox>(targetName) is not { } target)
-                return;
-
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Select a developer tool executable",
-                AllowMultiple = false,
-                FileTypeFilter = new[] { new FilePickerFileType("Executable or script") { Patterns = new[] { "*" } } }
-            });
-            if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
-                target.Text = path;
-        }
-
-        private async void TestWebTools_Click(object? sender, RoutedEventArgs e)
-        {
-            var results = new System.Collections.Generic.List<string>();
-            var settings = Settings.WebTools ??= new WebToolsSettings();
-            foreach (string id in new[] { "linkinator", "lychee", "w3c", "vnu", "node" })
-            {
-                if (!WebToolRegistry.IsEnabled(id, settings))
-                {
-                    results.Add($"{id}: disabled");
-                    continue;
-                }
-
-                string? executable = WebToolRegistry.Resolve(id, settings);
-                if (executable is null)
-                {
-                    results.Add($"{id}: not found (set a path or install it on PATH)");
-                    continue;
-                }
-
-                try
-                {
-                    string extension = Path.GetExtension(executable);
-                    if (OperatingSystem.IsWindows() && (extension.Equals(".bat", StringComparison.OrdinalIgnoreCase) || extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        results.Add($"{id}: found at {executable}; batch launchers are detected but not executed by this test");
-                        continue;
-                    }
-
-                    var startInfo = new ProcessStartInfo
-                    {
-                        FileName = executable,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        CreateNoWindow = true
-                    };
-                    startInfo.ArgumentList.Add(id == "w3c" ? "--help" : "--version");
-                    using var process = Process.Start(startInfo);
-                    if (process is null)
-                    {
-                        results.Add($"{id}: found at {executable}, but could not start");
-                        continue;
-                    }
-                    Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-                    Task<string> stderr = process.StandardError.ReadToEndAsync();
-                    using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(8));
-                    try { await process.WaitForExitAsync(timeout.Token); }
-                    catch (OperationCanceledException)
-                    {
-                        try { process.Kill(true); } catch { }
-                        results.Add($"{id}: found at {executable}, but test timed out");
-                        continue;
-                    }
-                    string output = (await stdout) + " " + (await stderr);
-                    output = string.Join(" ", output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
-                    if (output.Length > 180) output = output[..180] + "…";
-                    results.Add($"{id}: {(process.ExitCode == 0 ? "ready" : $"responded (exit {process.ExitCode})")} at {executable}{(output.Length > 0 ? $" — {output}" : string.Empty)}");
-                }
-                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
-                {
-                    results.Add($"{id}: found at {executable}, but could not start ({ex.Message})");
-                }
-            }
-            results.Add(settings.LocalFallbackEnabled ? "local fallback: enabled (limited local HTML/CSS checks)" : "local fallback: disabled");
-            ToolTestResultTextBlock.Text = string.Join(Environment.NewLine, results);
-        }
-
         private async void Save_Click(object sender, RoutedEventArgs e)
         {
-            Settings.WebTools ??= new WebToolsSettings();
-            string[] allowedLinkCheckerIds = { "linkinator", "lychee", "w3c", "local" };
-            string[] requestedPriority = (Settings.WebTools.LinkCheckerPriority ?? string.Empty)
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(item => item.Trim().ToLowerInvariant())
-                .ToArray();
-            if (requestedPriority.Any(item => !allowedLinkCheckerIds.Contains(item, StringComparer.OrdinalIgnoreCase)))
-            {
-                await _dialogs.ShowMessageAsync(this, "Invalid Link Checker Priority", "Use only linkinator, lychee, w3c, and local, separated by commas.", DialogSeverity.Warning);
-                return;
-            }
-
             Settings.SavedImagesFolder = SavedImagesFolderTextBox.Text?.Trim() ?? string.Empty;
             if (!AppSettings.IsValidSavedImagesFolder(Settings.SavedImagesFolder))
             {

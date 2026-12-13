@@ -12,6 +12,7 @@ namespace oaiResponsesAvalonia.Services
         private readonly WebValidationToolService? _webValidationToolService;
         private readonly JavaScriptSyntaxToolService? _javaScriptSyntaxToolService;
         private readonly WebPreviewToolService? _webPreviewToolService;
+        private readonly ProjectLinkCheckToolService? _projectLinkCheckToolService;
 
         public LocalToolDispatcher(
             ProjectFileToolService fileService,
@@ -59,6 +60,19 @@ namespace oaiResponsesAvalonia.Services
             WebValidationToolService? webValidationToolService,
             JavaScriptSyntaxToolService? javaScriptSyntaxToolService,
             WebPreviewToolService? webPreviewToolService)
+            : this(fileService, searchService, dotNetProjectService, aiImageSessionService, webValidationToolService, javaScriptSyntaxToolService, webPreviewToolService, null)
+        {
+        }
+
+        internal LocalToolDispatcher(
+            ProjectFileToolService fileService,
+            ProjectSearchToolService searchService,
+            DotNetProjectToolService dotNetProjectService,
+            AiImageSessionService? aiImageSessionService,
+            WebValidationToolService? webValidationToolService,
+            JavaScriptSyntaxToolService? javaScriptSyntaxToolService,
+            WebPreviewToolService? webPreviewToolService,
+            ProjectLinkCheckToolService? projectLinkCheckToolService)
         {
             _fileService = fileService;
             _searchService = searchService;
@@ -67,6 +81,7 @@ namespace oaiResponsesAvalonia.Services
             _webValidationToolService = webValidationToolService;
             _javaScriptSyntaxToolService = javaScriptSyntaxToolService;
             _webPreviewToolService = webPreviewToolService;
+            _projectLinkCheckToolService = projectLinkCheckToolService;
         }
 
         public async Task<string> DispatchAsync(string toolName, string argumentsJson)
@@ -96,6 +111,11 @@ namespace oaiResponsesAvalonia.Services
                     return _webPreviewToolService is null
                         ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "Web project preview is not enabled." })
                         : await _webPreviewToolService.OpenPreviewAsync(GetString(root, "folder"), GetString(root, "entry_file"));
+
+                case "check_project_links":
+                    return _projectLinkCheckToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "Project link checking is not enabled." })
+                        : await _projectLinkCheckToolService.CheckAsync(GetString(root, "folder"), GetString(root, "website_url"), GetBool(root, "check_external") ?? true, GetBool(root, "check_css") ?? true, GetBool(root, "check_fragments") ?? true);
 
                 case "search_project_text":
                     return _searchService.SearchProjectText(

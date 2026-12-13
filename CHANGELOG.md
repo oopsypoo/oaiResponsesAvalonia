@@ -11,6 +11,7 @@ Notable changes to the project are recorded here. Release version numbers have n
 * Added a Developer Tools function for running .NET project and solution tests with `dotnet test`.
 * Added `svgpng` for rendering static SVG markup to a transparent PNG, and `svgwebp` for generating animated WebP from SVG frames. Embedded SVG data-URI images are rasterized in memory, with per-render diagnostics saved for troubleshooting.
 * Added web development tools for local vnu validation of HTML, CSS, and SVG files; Node.js syntax checking of JavaScript files; and on-demand static project preview in an Avalonia `NativeWebView` window. Preview serves workspace files read-only on loopback and does not publish them or run a development server.
+* Added File > Settings configuration and discovery for known web tools (Linkinator, Lychee, W3C Link Checker, vnu, and Node.js), including executable paths, enable switches, a tool test action, and link-checker priority. Added AI-assisted project link checking with professional checker adapters and a clearly labelled limited local fallback.
 
 ### Changed
 

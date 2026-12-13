@@ -74,7 +74,12 @@ namespace oaiResponsesAvalonia.Services
                     });
                 }
 
-                VnuLauncher? launcher = FindVnuLauncher();
+                if (!_options.WebTools.VnuEnabled)
+                {
+                    return JsonSerializer.Serialize(new { ok = true, validated = false, status = "validator_disabled", path, message = "vnu is disabled in File > Settings > Web development tools; no validation was performed." });
+                }
+
+                VnuLauncher? launcher = FindVnuLauncher(_options.WebTools);
                 if (launcher is null)
                 {
                     return JsonSerializer.Serialize(new
@@ -83,8 +88,8 @@ namespace oaiResponsesAvalonia.Services
                         validated = false,
                         status = "validator_not_found",
                         path,
-                        message = "No local vnu launcher was found on PATH; no validation was performed.",
-                        recommendation = "Install vnu locally and ensure vnu, vnu.sh, vnu.exe, or vnu.bat is available on PATH. Alternatively, use the W3C Nu checker for HTML/SVG or the W3C CSS Validator.",
+                        message = "No enabled local vnu launcher was found in the configured path or on PATH; no validation was performed.",
+                        recommendation = "Install vnu, then configure its executable path in File > Settings > Web development tools (or make a known vnu launcher available on PATH). Alternatively, use the W3C Nu checker for HTML/SVG or the W3C CSS Validator.",
                         online_validators = new
                         {
                             html_and_svg = "https://validator.w3.org/nu/",
@@ -271,36 +276,15 @@ namespace oaiResponsesAvalonia.Services
                 : null;
         }
 
-        private static VnuLauncher? FindVnuLauncher()
+        private static VnuLauncher? FindVnuLauncher(WebToolsSettings settings)
         {
-            string[] names = OperatingSystem.IsWindows()
-                ? new[] { "vnu.exe", "vnu.bat", "vnu.cmd", "vnu", "vnu.sh" }
-                : new[] { "vnu", "vnu.sh" };
-            string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-
-            foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                foreach (string name in names)
-                {
-                    try
-                    {
-                        string candidate = Path.Combine(directory.Trim(), name);
-                        if (File.Exists(candidate))
-                        {
-                            string extension = Path.GetExtension(candidate);
-                            bool batch = OperatingSystem.IsWindows() &&
-                                (string.Equals(extension, ".bat", StringComparison.OrdinalIgnoreCase) ||
-                                 string.Equals(extension, ".cmd", StringComparison.OrdinalIgnoreCase));
-                            return new VnuLauncher(candidate, batch);
-                        }
-                    }
-                    catch (ArgumentException) { }
-                    catch (NotSupportedException) { }
-                    catch (PathTooLongException) { }
-                }
-            }
-
-            return null;
+            string? candidate = WebToolRegistry.Resolve("vnu", settings);
+            if (candidate is null) return null;
+            string extension = Path.GetExtension(candidate);
+            bool batch = OperatingSystem.IsWindows() &&
+                (string.Equals(extension, ".bat", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(extension, ".cmd", StringComparison.OrdinalIgnoreCase));
+            return new VnuLauncher(candidate, batch);
         }
 
         private static bool ContainsCmdMetacharacters(string value)

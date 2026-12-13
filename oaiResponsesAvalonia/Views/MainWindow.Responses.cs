@@ -1877,7 +1877,8 @@ namespace oaiResponsesAvalonia.Views
                 MaxReadLines = 300,
                 MaxSearchResults = 100,
                 MaxFileBytes = 512 * 1024,
-                MaxWriteFileBytes = 512 * 1024
+                MaxWriteFileBytes = 512 * 1024,
+                WebTools = _settings?.WebTools ?? new WebToolsSettings()
             };
         }
         public void RefreshMcpSummary()

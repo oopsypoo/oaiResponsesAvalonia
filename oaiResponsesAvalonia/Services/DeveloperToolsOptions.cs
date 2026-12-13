@@ -33,5 +33,7 @@ namespace oaiResponsesAvalonia.Services
         public int MaxWriteFileBytes { get; set; } = 512 * 1024;
         public int CommandTimeoutSeconds { get; set; } = 120;
         public int BuildTimeoutSeconds { get; set; } = 300;
+
+        public WebToolsSettings WebTools { get; set; } = new();
     }
 }

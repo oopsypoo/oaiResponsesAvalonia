@@ -63,7 +63,12 @@ namespace oaiResponsesAvalonia.Services
                     });
                 }
 
-                string? nodePath = FindNodeExecutable();
+                if (!_options.WebTools.NodeEnabled)
+                {
+                    return JsonSerializer.Serialize(new { ok = true, syntax_checked = false, status = "node_disabled", path, message = "Node.js is disabled in File > Settings > Web development tools; no syntax check was performed." });
+                }
+
+                string? nodePath = WebToolRegistry.Resolve("node", _options.WebTools);
                 if (nodePath is null)
                 {
                     return JsonSerializer.Serialize(new
@@ -72,8 +77,8 @@ namespace oaiResponsesAvalonia.Services
                         syntax_checked = false,
                         status = "node_not_found",
                         path,
-                        message = "Node.js was not found on PATH; no JavaScript syntax check was performed.",
-                        recommendation = "Install Node.js and ensure the node executable is available on PATH, then ask to check this JavaScript file again."
+                        message = "No enabled Node.js executable was found in the configured path or on PATH; no JavaScript syntax check was performed.",
+                        recommendation = "Install Node.js and configure its executable path in File > Settings > Web development tools, or make node available on PATH, then ask to check this JavaScript file again."
                     });
                 }
 

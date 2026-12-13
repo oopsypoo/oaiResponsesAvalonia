@@ -27,7 +27,8 @@ namespace oaiResponsesAvalonia.Services
         {
             "dotnet", "cargo", "rustc", "python", "python3", "pip", "pip3",
             "cmake", "ninja", "make", "gcc", "g++", "clang", "clang++",
-            "qmake", "qtpaths", "node", "npm", "git", "vnu", "vnu.sh"
+            "qmake", "qtpaths", "node", "npm", "git", "vnu", "vnu.sh", "vnu.exe", "vnu.bat",
+            "linkinator", "linkinator-linux", "linkinator-win.exe", "lychee", "checklink"
         };
 
         public EnvironmentCapabilityReport CreateReport(string? workspaceRoot)
@@ -46,17 +47,26 @@ namespace oaiResponsesAvalonia.Services
             report.AppendLine();
             report.AppendLine("Detected tools (available on PATH)");
 
-            bool vnuAvailable = false;
             foreach (string tool in CandidateTools)
             {
                 string? location = FindTool(tool);
                 report.AppendLine("- " + tool + ": " + (location ?? "not found"));
-                if ((tool == "vnu" || tool == "vnu.sh") && location is not null)
-                    vnuAvailable = true;
             }
+
+            WebToolsSettings webTools = AppSettings.LoadSettings().WebTools ?? new WebToolsSettings();
+            bool vnuAvailable = webTools.VnuEnabled && WebToolRegistry.Resolve("vnu", webTools) is not null;
             report.AppendLine(vnuAvailable
-                ? "- vnu recommendation: a local validator was found on PATH; it can be used for HTML, CSS, and SVG checks."
-                : "- vnu recommendation: no vnu launcher was found on PATH. Installing a local vnu validator is recommended for HTML, CSS, and SVG checks; online checking may be added later.");
+                ? "- vnu recommendation: a local validator is configured or available on PATH; it can be used for HTML, CSS, and SVG checks."
+                : "- vnu recommendation: no enabled local vnu launcher was found. Configure or install one in File > Settings for HTML, CSS, and SVG checks.");
+            report.AppendLine();
+            report.AppendLine("Known web tools (configured paths take priority; otherwise known aliases are searched on PATH)");
+            foreach ((string id, string label) in new[] { ("linkinator", "Linkinator"), ("lychee", "Lychee"), ("w3c", "W3C Link Checker"), ("vnu", "vnu"), ("node", "Node.js") })
+            {
+                string? location = WebToolRegistry.Resolve(id, webTools);
+                report.AppendLine($"- {label}: {(WebToolRegistry.IsEnabled(id, webTools) ? location ?? "not found" : "disabled in File > Settings")}");
+            }
+            report.AppendLine($"- Built-in local link-check fallback: {(webTools.LocalFallbackEnabled ? "enabled (limited)" : "disabled")}");
+            report.AppendLine($"- Link-checker priority: {webTools.LinkCheckerPriority}");
 
             report.AppendLine();
             report.AppendLine("Workspace contents and project files");

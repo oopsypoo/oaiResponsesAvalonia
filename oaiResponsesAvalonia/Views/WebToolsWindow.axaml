@@ -3,50 +3,71 @@
         xmlns:services="using:oaiResponsesAvalonia.Services"
         x:Class="oaiResponsesAvalonia.Views.WebToolsWindow"
         x:DataType="services:WebToolsSettings"
-        Width="760"
-        Height="700"
-        MinHeight="520"
+        Width="900"
+        Height="850"
+        MinHeight="650"
         Title="Web Development Tools">
   <Grid Margin="20" RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0" Margin="0,0,0,16" VerticalScrollBarVisibility="Auto">
-      <StackPanel Spacing="5">
-        <TextBlock Text="Configure local tools available to the AI. Blank paths use known command names on PATH. Tool paths stay in this app's local settings."
+      <StackPanel Spacing="7">
+        <TextBlock Text="Configure local tools available to the AI. Configured paths take priority; blank paths use known names on PATH. Paths are stored in this app's local settings."
                    TextWrapping="Wrap" Margin="0,0,0,8"/>
 
-        <CheckBox Content="Linkinator — recursive project link checking" IsChecked="{Binding LinkinatorEnabled}"/>
+        <TextBlock Text="HTML validator" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
+        <CheckBox Content="Enable local vnu validation" IsChecked="{Binding VnuEnabled}"/>
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="LinkinatorPathTextBox" Text="{Binding LinkinatorPath}" PlaceholderText="Auto-detect: linkinator / linkinator-linux / linkinator-win.exe" HorizontalAlignment="Stretch" MinWidth="420"/>
+          <TextBox x:Name="VnuPathTextBox" TextChanged="ToolPath_TextChanged" Text="{Binding VnuPath}" PlaceholderText="Auto-detect: vnu / vnu.sh / vnu.exe / vnu.bat" HorizontalAlignment="Stretch" MinWidth="450"/>
+          <Button Content="Browse" Tag="VnuPathTextBox" Click="BrowseTool_Click"/>
+        </StackPanel>
+        <TextBlock x:Name="VnuStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <TextBlock x:Name="HtmlCommandText" TextWrapping="Wrap"/>
+
+        <TextBlock Text="CSS validator" FontSize="18" FontWeight="Bold" Margin="0,14,0,0"/>
+        <TextBlock Text="Uses the same vnu installation configured above." TextWrapping="Wrap"/>
+        <TextBlock x:Name="CssCommandText" TextWrapping="Wrap"/>
+
+        <TextBlock Text="SVG validator" FontSize="18" FontWeight="Bold" Margin="0,14,0,0"/>
+        <TextBlock Text="Uses the same vnu installation configured above." TextWrapping="Wrap"/>
+        <TextBlock x:Name="SvgCommandText" TextWrapping="Wrap"/>
+
+        <TextBlock Text="JavaScript syntax checker" FontSize="18" FontWeight="Bold" Margin="0,14,0,0"/>
+        <CheckBox Content="Enable Node.js syntax checking" IsChecked="{Binding NodeEnabled}"/>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBox x:Name="NodePathTextBox" TextChanged="ToolPath_TextChanged" Text="{Binding NodePath}" PlaceholderText="Auto-detect: node / node.exe / nodejs" MinWidth="450"/>
+          <Button Content="Browse" Tag="NodePathTextBox" Click="BrowseTool_Click"/>
+        </StackPanel>
+        <TextBlock x:Name="NodeStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <TextBlock x:Name="JavaScriptCommandText" TextWrapping="Wrap"/>
+
+        <TextBlock Text="Link-checker" FontSize="18" FontWeight="Bold" Margin="0,14,0,0"/>
+        <CheckBox Content="Linkinator — recursive local-project link checking" IsChecked="{Binding LinkinatorEnabled}"/>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBox x:Name="LinkinatorPathTextBox" TextChanged="ToolPath_TextChanged" Text="{Binding LinkinatorPath}" PlaceholderText="linkinator / linkinator-linux / linkinator-win.exe" MinWidth="450"/>
           <Button Content="Browse" Tag="LinkinatorPathTextBox" Click="BrowseTool_Click"/>
         </StackPanel>
+        <TextBlock x:Name="LinkinatorStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <TextBlock x:Name="LinkinatorCommandText" TextWrapping="Wrap"/>
 
         <CheckBox Content="Lychee — alternative local and website link checker" IsChecked="{Binding LycheeEnabled}" Margin="0,8,0,0"/>
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="LycheePathTextBox" Text="{Binding LycheePath}" PlaceholderText="Auto-detect: lychee" HorizontalAlignment="Stretch" MinWidth="420"/>
+          <TextBox x:Name="LycheePathTextBox" TextChanged="ToolPath_TextChanged" Text="{Binding LycheePath}" PlaceholderText="Auto-detect: lychee" MinWidth="450"/>
           <Button Content="Browse" Tag="LycheePathTextBox" Click="BrowseTool_Click"/>
         </StackPanel>
+        <TextBlock x:Name="LycheeStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <TextBlock x:Name="LycheeCommandText" TextWrapping="Wrap"/>
 
-        <CheckBox Content="W3C Link Checker — URL/website checks (not a folder scanner)" IsChecked="{Binding W3cLinkCheckerEnabled}" Margin="0,8,0,0"/>
+        <CheckBox Content="W3C Link Checker — website URL checks (not a local-folder scanner)" IsChecked="{Binding W3cLinkCheckerEnabled}" Margin="0,8,0,0"/>
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="W3cLinkCheckerPathTextBox" Text="{Binding W3cLinkCheckerPath}" PlaceholderText="Auto-detect: checklink" MinWidth="420"/>
-          <Button Content="Browse" Tag="W3cLinkCheckerPathTextBox" Click="BrowseTool_Click"/>
+          <TextBox x:Name="W3cPathTextBox" TextChanged="ToolPath_TextChanged" Text="{Binding W3cLinkCheckerPath}" PlaceholderText="Auto-detect: checklink" MinWidth="450"/>
+          <Button Content="Browse" Tag="W3cPathTextBox" Click="BrowseTool_Click"/>
         </StackPanel>
+        <TextBlock x:Name="W3cStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <TextBlock x:Name="W3cCommandText" TextWrapping="Wrap"/>
 
-        <CheckBox Content="vnu — HTML, CSS, and SVG validation" IsChecked="{Binding VnuEnabled}" Margin="0,8,0,0"/>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="VnuPathTextBox" Text="{Binding VnuPath}" PlaceholderText="Auto-detect: vnu / vnu.sh / vnu.exe / vnu.bat" MinWidth="420"/>
-          <Button Content="Browse" Tag="VnuPathTextBox" Click="BrowseTool_Click"/>
-        </StackPanel>
-
-        <CheckBox Content="Node.js — JavaScript syntax checking" IsChecked="{Binding NodeEnabled}" Margin="0,8,0,0"/>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBox x:Name="NodePathTextBox" Text="{Binding NodePath}" PlaceholderText="Auto-detect: node / node.exe" MinWidth="420"/>
-          <Button Content="Browse" Tag="NodePathTextBox" Click="BrowseTool_Click"/>
-        </StackPanel>
-
-        <CheckBox Content="Enable the limited built-in local link-check fallback" IsChecked="{Binding LocalFallbackEnabled}" Margin="0,8,0,0"/>
-        <TextBlock Text="Link-checker preference order (comma-separated): linkinator, lychee, w3c, local" Margin="0,8,0,0"/>
+        <TextBlock Text="Preference order (comma-separated): linkinator, lychee, w3c, local" Margin="0,10,0,0"/>
         <TextBox Text="{Binding LinkCheckerPriority}"/>
-        <Button Content="Test configured / detected tools" HorizontalAlignment="Left" Margin="0,10,0,0" Click="TestWebTools_Click"/>
+        <CheckBox Content="Enable the limited built-in local link-check fallback" IsChecked="{Binding LocalFallbackEnabled}" Margin="0,4,0,0"/>
+        <Button Content="Refresh availability and versions" HorizontalAlignment="Left" Margin="0,12,0,0" Click="TestWebTools_Click"/>
         <TextBlock x:Name="ToolTestResultTextBlock" TextWrapping="Wrap" Margin="0,4,0,8"/>
       </StackPanel>
     </ScrollViewer>

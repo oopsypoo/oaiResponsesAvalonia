@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace oaiResponsesAvalonia.Services
 {
     /// <summary>Machine-local configuration for curated developer web tools.</summary>
@@ -15,5 +17,7 @@ namespace oaiResponsesAvalonia.Services
         public string NodePath { get; set; } = string.Empty;
         public bool LocalFallbackEnabled { get; set; } = true;
         public string LinkCheckerPriority { get; set; } = "linkinator,lychee,w3c,local";
+        public Dictionary<string, string> LastTestedVersions { get; set; } = new();
+        public Dictionary<string, string> LastTestedPaths { get; set; } = new();
     }
 }

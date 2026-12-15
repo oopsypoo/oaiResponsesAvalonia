@@ -133,6 +133,7 @@ namespace oaiResponsesAvalonia.Services
                     start.ArgumentList.Add(websiteUrl);
                 }
 
+                string command = WebToolRegistry.Quote(executable) + " " + string.Join(" ", start.ArgumentList.Select(WebToolRegistry.Quote));
                 using var process = new Process { StartInfo = start };
                 if (!process.Start()) return (false, new { });
                 Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
@@ -156,6 +157,7 @@ namespace oaiResponsesAvalonia.Services
                     status = process.ExitCode == 0 ? "completed" : "completed_with_nonzero_exit",
                     checker = tool,
                     executable,
+                    command,
                     exit_code = process.ExitCode,
                     output,
                     note = checkExternal ? "External URL requests may be blocked, rate-limited, or temporarily unavailable; interpret failures accordingly." : "External links were not requested."

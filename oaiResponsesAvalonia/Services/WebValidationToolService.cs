@@ -26,6 +26,63 @@ namespace oaiResponsesAvalonia.Services
             _guard = guard ?? throw new ArgumentNullException(nameof(guard));
         }
 
+        public async Task<string> GetConfiguredToolHelpAsync(string toolId)
+        {
+            string id = (toolId ?? string.Empty).Trim().ToLowerInvariant();
+            if (id is not ("vnu" or "node" or "linkinator" or "lychee" or "w3c"))
+                return JsonSerializer.Serialize(new { ok = false, status = "unsupported_tool", message = "Supported tool IDs: vnu, node, linkinator, lychee, w3c." });
+            if (!WebToolRegistry.IsEnabled(id, _options.WebTools))
+                return JsonSerializer.Serialize(new { ok = false, status = "tool_disabled", tool = id, message = "Enable this tool in File > Settings > Web Tools first." });
+
+            string? executable = WebToolRegistry.Resolve(id, _options.WebTools);
+            if (executable is null)
+                return JsonSerializer.Serialize(new { ok = false, status = "tool_not_found", tool = id, message = "No configured or recognized executable was found." });
+
+            string command = $"{WebToolRegistry.Quote(executable)} --help";
+            try
+            {
+                var start = new ProcessStartInfo
+                {
+                    FileName = executable,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                bool batch = OperatingSystem.IsWindows() && (Path.GetExtension(executable).Equals(".bat", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(executable).Equals(".cmd", StringComparison.OrdinalIgnoreCase));
+                if (batch)
+                {
+                    if (ContainsCmdMetacharacters(executable) || executable.Contains('"'))
+                        return JsonSerializer.Serialize(new { ok = false, status = "unsafe_batch_path", tool = id, command, message = "Refusing to invoke a batch file whose path contains command-interpreter metacharacters." });
+                    start.FileName = Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe";
+                    start.Arguments = $"/d /s /c \"\"{executable}\" --help\"";
+                }
+                else
+                {
+                    start.ArgumentList.Add("--help");
+                }
+
+                using var process = new Process { StartInfo = start };
+                if (!process.Start()) return JsonSerializer.Serialize(new { ok = false, status = "start_failed", tool = id, command });
+                Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+                Task<string> stderr = process.StandardError.ReadToEndAsync();
+                using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
+                try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException)
+                {
+                    try { process.Kill(true); } catch { }
+                    return JsonSerializer.Serialize(new { ok = false, status = "help_timeout", tool = id, command, message = "The help command exceeded 15 seconds." });
+                }
+                string output = string.IsNullOrWhiteSpace(await stdout.ConfigureAwait(false)) ? await stderr.ConfigureAwait(false) : await stdout.ConfigureAwait(false);
+                if (output.Length > 18000) output = output[..18000] + "\n[Output truncated.]";
+                return JsonSerializer.Serialize(new { ok = true, status = "help_returned", tool = id, executable, command, exit_code = process.ExitCode, output });
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                return JsonSerializer.Serialize(new { ok = false, status = "help_start_failed", tool = id, command, error = ex.Message });
+            }
+        }
+
         public async Task<string> ValidateProjectFileAsync(string path)
         {
             try
@@ -135,6 +192,7 @@ namespace oaiResponsesAvalonia.Services
                         status = "unsafe_batch_path",
                         path = relativePath,
                         validator = launcher.Path,
+                    command = $"{WebToolRegistry.Quote(launcher.Path)} --stdout --format json --{format} {WebToolRegistry.Quote(fullPath)}",
                         message = "The validator is a batch launcher, but its path or the target file path contains command-interpreter characters; refusing to invoke it. Use vnu.exe or a shell launcher instead."
                     });
                 }
@@ -153,6 +211,9 @@ namespace oaiResponsesAvalonia.Services
                 startInfo.ArgumentList.Add(fullPath);
             }
 
+            string command = launcher.IsBatchFile
+                ? $"{WebToolRegistry.Quote(startInfo.FileName)} {startInfo.Arguments}"
+                : $"{WebToolRegistry.Quote(launcher.Path)} --stdout --format json --{format} {WebToolRegistry.Quote(fullPath)}";
             using var process = new Process { StartInfo = startInfo };
             if (!process.Start())
             {
@@ -163,6 +224,7 @@ namespace oaiResponsesAvalonia.Services
                     status = "validator_start_failed",
                     path = relativePath,
                     validator = launcher.Path,
+                    command,
                     message = "The local vnu process could not be started."
                 });
             }
@@ -185,6 +247,7 @@ namespace oaiResponsesAvalonia.Services
                     status = "validator_timeout",
                     path = relativePath,
                     validator = launcher.Path,
+                    command,
                     message = $"The local validator did not finish within {ProcessTimeout.TotalSeconds:0} seconds."
                 });
             }
@@ -205,6 +268,7 @@ namespace oaiResponsesAvalonia.Services
                     status,
                     path = relativePath,
                     validator = launcher.Path,
+                    command,
                     error_count = errors,
                     warning_count = warnings,
                     diagnostics,
@@ -219,6 +283,7 @@ namespace oaiResponsesAvalonia.Services
                 status = "unrecognized_validator_output",
                 path = relativePath,
                 validator = launcher.Path,
+                    command,
                 exit_code = process.ExitCode,
                 output
             });

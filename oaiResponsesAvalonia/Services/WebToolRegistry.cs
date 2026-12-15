@@ -44,6 +44,47 @@ namespace oaiResponsesAvalonia.Services
             return FindOnPath(aliases);
         }
 
+        public static string GetLabel(string toolId) => toolId.ToLowerInvariant() switch
+        {
+            "linkinator" => "Linkinator",
+            "lychee" => "Lychee",
+            "w3c" => "W3C Link Checker",
+            "vnu" => "vnu",
+            "node" => "Node.js",
+            _ => toolId
+        };
+
+        public static string GetCommandPreview(string capability, WebToolsSettings settings)
+        {
+            string? executable = capability.ToLowerInvariant() switch
+            {
+                "html" or "css" or "svg" => settings.VnuEnabled ? Resolve("vnu", settings) : null,
+                "javascript" => settings.NodeEnabled ? Resolve("node", settings) : null,
+                "linkinator" => settings.LinkinatorEnabled ? Resolve("linkinator", settings) : null,
+                "lychee" => settings.LycheeEnabled ? Resolve("lychee", settings) : null,
+                "w3c" => settings.W3cLinkCheckerEnabled ? Resolve("w3c", settings) : null,
+                _ => null
+            };
+            string exe = executable ?? (capability.ToLowerInvariant() switch
+            {
+                "html" or "css" or "svg" => "vnu",
+                "javascript" => "node",
+                _ => capability
+            });
+            string quotedExe = Quote(exe);
+            return capability.ToLowerInvariant() switch
+            {
+                "html" => $"{quotedExe} --stdout --format json --html \"<file>\"",
+                "css" => $"{quotedExe} --stdout --format json --css \"<file>\"",
+                "svg" => $"{quotedExe} --stdout --format json --svg \"<file>\"",
+                "javascript" => $"{quotedExe} --check \"<file>\"",
+                "linkinator" => $"{quotedExe} --recurse --format json --check-css --check-fragments \"<folder>\"",
+                "lychee" => $"{quotedExe} --format json \"<folder>\"",
+                "w3c" => $"{quotedExe} --recursive \"<website-url>\"",
+                _ => quotedExe
+            };
+        }
+
         public static string? FindOnPath(IEnumerable<string> names)
         {
             string[] pathDirectories = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
@@ -77,5 +118,7 @@ namespace oaiResponsesAvalonia.Services
             "node" => settings.NodeEnabled,
             _ => false
         };
+
+        public static string Quote(string value) => "\"" + value.Replace("\"", "\\\"") + "\"";
     }
 }

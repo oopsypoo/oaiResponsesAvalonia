@@ -158,6 +158,7 @@ namespace oaiResponsesAvalonia.Services
                 status = process.ExitCode == 0 ? "syntax_valid" : "syntax_error",
                 path = relativePath,
                 checker = "Node.js --check",
+                command = $"{WebToolRegistry.Quote(nodePath)} --check {WebToolRegistry.Quote(fullPath)}",
                 node = nodePath,
                 exit_code = process.ExitCode,
                 output = string.IsNullOrWhiteSpace(output) ? null : output

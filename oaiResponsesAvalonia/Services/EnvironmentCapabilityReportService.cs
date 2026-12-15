@@ -27,8 +27,8 @@ namespace oaiResponsesAvalonia.Services
         {
             "dotnet", "cargo", "rustc", "python", "python3", "pip", "pip3",
             "cmake", "ninja", "make", "gcc", "g++", "clang", "clang++",
-            "qmake", "qtpaths", "node", "npm", "git", "vnu", "vnu.sh", "vnu.exe", "vnu.bat",
-            "linkinator", "linkinator-linux", "linkinator-win.exe", "lychee", "checklink"
+            "qmake", "qtpaths", "npm", "git",
+
         };
 
         public EnvironmentCapabilityReport CreateReport(string? workspaceRoot)
@@ -45,7 +45,7 @@ namespace oaiResponsesAvalonia.Services
             report.AppendLine("- Architecture: " + RuntimeInformation.OSArchitecture);
             report.AppendLine("- Application runtime: .NET " + Environment.Version);
             report.AppendLine();
-            report.AppendLine("Detected tools (available on PATH)");
+            report.AppendLine("General development tools (available on PATH)");
 
             foreach (string tool in CandidateTools)
             {
@@ -54,12 +54,13 @@ namespace oaiResponsesAvalonia.Services
             }
 
             WebToolsSettings webTools = AppSettings.LoadSettings().WebTools ?? new WebToolsSettings();
-            bool vnuAvailable = webTools.VnuEnabled && WebToolRegistry.Resolve("vnu", webTools) is not null;
-            report.AppendLine(vnuAvailable
-                ? "- vnu recommendation: a local validator is configured or available on PATH; it can be used for HTML, CSS, and SVG checks."
-                : "- vnu recommendation: no enabled local vnu launcher was found. Configure or install one in File > Settings > Web Tools for HTML, CSS, and SVG checks.");
+
+
+
+
+
             report.AppendLine();
-            report.AppendLine("Known web tools (configured paths take priority; otherwise known aliases are searched on PATH)");
+            report.AppendLine("Web tools configured in File > Settings > Web Tools");
             foreach ((string id, string label) in new[] { ("linkinator", "Linkinator"), ("lychee", "Lychee"), ("w3c", "W3C Link Checker"), ("vnu", "vnu"), ("node", "Node.js") })
             {
                 string? location = WebToolRegistry.Resolve(id, webTools);
@@ -67,6 +68,17 @@ namespace oaiResponsesAvalonia.Services
             }
             report.AppendLine($"- Built-in local link-check fallback: {(webTools.LocalFallbackEnabled ? "enabled (limited)" : "disabled")}");
             report.AppendLine($"- Link-checker priority: {webTools.LinkCheckerPriority}");
+            report.AppendLine();
+            report.AppendLine("Web development capabilities (organized by task; versions are from the last Settings test)");
+            AppendWebCapability(report, "HTML validator", "vnu", "html", webTools);
+            AppendWebCapability(report, "CSS validator", "vnu", "css", webTools);
+            AppendWebCapability(report, "SVG validator", "vnu", "svg", webTools);
+            AppendWebCapability(report, "JavaScript syntax checker", "node", "javascript", webTools);
+            AppendWebCapability(report, "Link checker — Linkinator", "linkinator", "linkinator", webTools);
+            AppendWebCapability(report, "Link checker — Lychee", "lychee", "lychee", webTools);
+            AppendWebCapability(report, "Link checker — W3C Link Checker", "w3c", "w3c", webTools);
+            report.AppendLine($"- Built-in fallback: {(webTools.LocalFallbackEnabled ? "enabled (limited; no external URLs)" : "disabled")}");
+            report.AppendLine($"- Effective checker priority: {webTools.LinkCheckerPriority}");
 
             report.AppendLine();
             report.AppendLine("Workspace contents and project files");
@@ -119,10 +131,24 @@ namespace oaiResponsesAvalonia.Services
             }
 
             report.AppendLine();
-            report.AppendLine("This is an informational snapshot. Tool availability is detected from PATH; no commands were run.");
+            report.AppendLine("This is an informational snapshot. General tools are detected from PATH; web tools use configured paths first, then known PATH aliases. The report itself runs no commands; web-tool versions come from the last Settings test.");
             report.AppendLine("The workspace tree lists paths only; file contents are not read. Common generated/dependency folders are shown as skipped. Scanning is limited to depth " + MaximumWorkspaceDepth + ", " + MaximumWorkspaceFiles + " files, and " + MaximumWorkspaceDirectories + " directories.");
             report.AppendLine("Project type detection is based on filenames and may not identify every project in a workspace.");
             return new EnvironmentCapabilityReport(report.ToString(), workspaceTree);
+        }
+
+        private static void AppendWebCapability(StringBuilder report, string label, string toolId, string capability, WebToolsSettings settings)
+        {
+            bool enabled = WebToolRegistry.IsEnabled(toolId, settings);
+            string? executable = enabled ? WebToolRegistry.Resolve(toolId, settings) : null;
+            string status = !enabled ? "disabled" : executable ?? "not found";
+            string version = settings.LastTestedVersions is not null && settings.LastTestedVersions.TryGetValue(toolId, out string? tested) &&
+                settings.LastTestedPaths is not null && settings.LastTestedPaths.TryGetValue(toolId, out string? testedPath) &&
+                string.Equals(testedPath, executable, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+                ? tested
+                : "not tested for the current executable";
+            report.AppendLine($"- {label}: {status}; version/probe: {version}");
+            report.AppendLine($"  Command: {WebToolRegistry.GetCommandPreview(capability, settings)}");
         }
 
         private static string GetPlatformName()

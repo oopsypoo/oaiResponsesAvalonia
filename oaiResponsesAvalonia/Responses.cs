@@ -241,6 +241,7 @@ namespace oaiResponsesAvalonia
                          - After a successful write or edit of a .js file, call check_javascript_syntax on that path and summarize the result. This uses Node.js --check to parse syntax only; it does not run the file or perform linting/testing. If Node.js is unavailable or the check cannot run, clearly say no syntax check was performed and briefly recommend installing Node.js.
                          - When the user explicitly asks to check JavaScript syntax, use check_javascript_syntax even if no write just occurred. Do not describe a syntax check as a full lint or test.
                          - When the user explicitly asks to validate a supported web file, use validate_web_file even if no write just occurred. vnu does not validate JavaScript; do not claim .js files were validated.
+                         - If you need options for a configured web tool, call get_web_tool_help with its known tool ID; do not run arbitrary commands or guess flags.
                          - When the user explicitly asks to check links in a project, use check_project_links. It follows the configured checker priority from File > Settings > Web Tools; clearly identify whether Linkinator, Lychee, W3C Link Checker, or the limited built-in fallback performed the check. Do not present the fallback as a professional checker, and state that it cannot validate external URLs.
                          - Only call preview_web_project when the user explicitly asks to open/preview a web project or page. Choose the project folder and HTML entry file from workspace files; default entry is index.html. This serves static files read-only on loopback in the application's NativeWebView and stops the server when its window closes. Do not claim it starts a framework development server. Previewed HTML and JavaScript execute in the WebView.
                         - If approval is ambiguous, ask for clarification.";
@@ -259,7 +260,8 @@ namespace oaiResponsesAvalonia
                    string.Equals(toolName, "clean_dotnet_project", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(toolName, "rebuild_dotnet_project", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(toolName, "run_dotnet_project", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(toolName, "stop_running_process", StringComparison.OrdinalIgnoreCase);
+                   string.Equals(toolName, "stop_running_process", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(toolName, "get_web_tool_help", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool TryGetCreatedWorkspaceRoot(
@@ -461,6 +463,14 @@ namespace oaiResponsesAvalonia
                     required = new[] { "path" },
                     additionalProperties = false
                 }
+            });
+
+            tools.Add(new
+            {
+                type = "function",
+                name = "get_web_tool_help",
+                description = "Run --help on one configured, enabled known web-development tool (vnu, node, linkinator, lychee, or w3c) when help is needed to understand its options. Output is bounded, and the executed command is shown in activity.",
+                parameters = new { type = "object", properties = new { tool = new { type = "string", @enum = new[] { "vnu", "node", "linkinator", "lychee", "w3c" } } }, required = new[] { "tool" }, additionalProperties = false }
             });
 
             tools.Add(new

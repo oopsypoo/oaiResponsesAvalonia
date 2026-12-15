@@ -59,8 +59,10 @@ public sealed class DeveloperToolActivityItem : INotifyPropertyChanged
         {
             string target = string.IsNullOrWhiteSpace(Target) ? string.Empty : $"Target: {Target}\n";
             string summary = string.IsNullOrWhiteSpace(ResultSummary) ? string.Empty : $"Result: {ResultSummary}\n";
+            string command = ExtractCommand(ResultDetails);
+            string commandText = string.IsNullOrWhiteSpace(command) ? string.Empty : $"Command: {command}\n";
             string raw = string.IsNullOrWhiteSpace(ResultDetails) ? string.Empty : $"\nDetails:\n{ResultDetails}";
-            return $"{target}{summary}Started: {StartedAt:G}{raw}";
+            return $"{target}{summary}{commandText}Started: {StartedAt:G}{raw}";
         }
     }
 
@@ -128,6 +130,19 @@ public sealed class DeveloperToolActivityItem : INotifyPropertyChanged
         }
 
         return "Operation finished.";
+    }
+
+    private static string ExtractCommand(string? resultJson)
+    {
+        if (string.IsNullOrWhiteSpace(resultJson)) return string.Empty;
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(resultJson);
+            return document.RootElement.TryGetProperty("command", out JsonElement command) && command.ValueKind == JsonValueKind.String
+                ? command.GetString() ?? string.Empty
+                : string.Empty;
+        }
+        catch (JsonException) { return string.Empty; }
     }
 
     private static string Truncate(string text, int maxLength) =>

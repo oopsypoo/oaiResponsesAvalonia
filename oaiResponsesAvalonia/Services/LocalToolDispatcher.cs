@@ -97,6 +97,11 @@ namespace oaiResponsesAvalonia.Services
                         GetInt(root, "start_line"),
                         GetInt(root, "end_line"));
 
+                case "get_web_tool_help":
+                    return _webValidationToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "Web tool help is not available." })
+                        : await _webValidationToolService.GetConfiguredToolHelpAsync(GetString(root, "tool"));
+
                 case "validate_web_file":
                     return _webValidationToolService is null
                         ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "Local web validation is not enabled." })

@@ -131,7 +131,7 @@ namespace oaiResponsesAvalonia.Services
             }
 
             report.AppendLine();
-            report.AppendLine("This is an informational snapshot. General tools are detected from PATH; web tools use configured paths first, then known PATH aliases. The report itself runs no commands; web-tool versions come from the last Settings test.");
+            report.AppendLine("This is an informational snapshot. General tools are detected from PATH; web tools use configured paths first, then known PATH aliases. The report itself runs no commands; web-tool versions come from the last Settings test. User-approved web-tool fingerprints are stored through Ktsu Credential Cache (Windows credential store/Linux libsecret) and rechecked before execution.");
             report.AppendLine("The workspace tree lists paths only; file contents are not read. Common generated/dependency folders are shown as skipped. Scanning is limited to depth " + MaximumWorkspaceDepth + ", " + MaximumWorkspaceFiles + " files, and " + MaximumWorkspaceDirectories + " directories.");
             report.AppendLine("Project type detection is based on filenames and may not identify every project in a workspace.");
             return new EnvironmentCapabilityReport(report.ToString(), workspaceTree);
@@ -149,6 +149,7 @@ namespace oaiResponsesAvalonia.Services
                 : "not tested for the current executable";
             report.AppendLine($"- {label}: {status}; version/probe: {version}");
             report.AppendLine($"  Command: {WebToolRegistry.GetCommandPreview(capability, settings)}");
+            report.AppendLine("  Execution trust: explicit user approval required; the saved fingerprint is rechecked before each run.");
         }
 
         private static string GetPlatformName()

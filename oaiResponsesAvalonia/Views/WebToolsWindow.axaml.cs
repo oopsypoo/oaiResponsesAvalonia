@@ -14,6 +14,8 @@ namespace oaiResponsesAvalonia.Views;
 public partial class WebToolsWindow : Window
 {
     private readonly IDialogService _dialogs = new AvaloniaDialogService();
+    private readonly KtsuCredentialService _credentialService = new();
+    private readonly WebToolTrustService _trustService;
     private readonly AppSettings _settings;
     private readonly WebToolsSettings _draft;
 
@@ -23,7 +25,9 @@ public partial class WebToolsWindow : Window
     {
         InitializeComponent();
         _settings = settings;
+        _trustService = new WebToolTrustService(_credentialService);
         _draft = Copy(settings.WebTools ?? new WebToolsSettings());
+        Closed += (_, _) => _credentialService.Dispose();
         DataContext = _draft;
         RefreshStatusLabels();
     }
@@ -48,6 +52,72 @@ public partial class WebToolsWindow : Window
             target.Text = path;
     }
 
+    private async void TrustTool_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        SyncPathFieldsToDraft();
+        if (!WebToolRegistry.IsEnabled(id, _draft))
+        {
+            await _dialogs.ShowMessageAsync(this, "Tool Disabled", "Enable this tool before approving it for AI use.", DialogSeverity.Information);
+            return;
+        }
+
+        string? executable = WebToolRegistry.Resolve(id, _draft);
+        if (string.IsNullOrWhiteSpace(executable))
+        {
+            await _dialogs.ShowMessageAsync(this, "Tool Not Found", "Set an executable path or install the tool on PATH first.", DialogSeverity.Warning);
+            return;
+        }
+
+        try
+        {
+            string fingerprint = await _trustService.GetFingerprintAsync(id, executable);
+            string extension = Path.GetExtension(executable);
+            bool package = extension.Equals(".sh", StringComparison.OrdinalIgnoreCase) ||
+                (OperatingSystem.IsWindows() && (extension.Equals(".bat", StringComparison.OrdinalIgnoreCase) || extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase)));
+            string scope = package
+                ? "The fingerprint covers every regular file in the launcher's containing directory. Changes to any file there will require approval again. Dependencies outside that directory are not covered."
+                : "The fingerprint covers this executable file only; other tools or runtime dependencies are not covered by this approval.";
+            bool approved = await _dialogs.ConfirmAsync(this, "Approve this developer tool?",
+                $"You are allowing the application and its AI tools to execute this program. Only approve it if you trust its source.\n\nTool: {WebToolRegistry.GetLabel(id)}\nPath: {Path.GetFullPath(executable)}\nSHA-256: {fingerprint[7..]}\n\n{scope}\n\nThis records a user-approved fingerprint in the platform credential store. It does not independently verify the publisher or prove where the download came from.");
+            if (!approved) return;
+
+            await _trustService.TrustFingerprintAsync(id, executable, fingerprint);
+            SetTrustStatus(id, $"User verified — SHA-256 {fingerprint[7..]}");
+            await _dialogs.ShowMessageAsync(this, "Tool Approved", $"{WebToolRegistry.GetLabel(id)} is now user-verified. The fingerprint will be checked before the app runs it.", DialogSeverity.Information);
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowMessageAsync(this, "Could Not Approve Tool", ex.Message, DialogSeverity.Error);
+        }
+    }
+
+    private async void RevokeTool_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        SyncPathFieldsToDraft();
+        string? executable = WebToolRegistry.Resolve(id, _draft);
+        if (string.IsNullOrWhiteSpace(executable))
+        {
+            await _dialogs.ShowMessageAsync(this, "Tool Not Found", "Configure the same executable path that was previously approved before revoking its approval.", DialogSeverity.Information);
+            return;
+        }
+
+        bool confirmed = await _dialogs.ConfirmAsync(this, "Revoke tool approval?",
+            $"Remove the user-approved fingerprint for {WebToolRegistry.GetLabel(id)} at:\n{Path.GetFullPath(executable)}\n\nThe application will refuse to run it until you approve it again.");
+        if (!confirmed) return;
+        try
+        {
+            bool removed = await _trustService.ForgetAsync(id, executable);
+            SetTrustStatus(id, removed ? "approval revoked" : "no saved approval for this path");
+            await _dialogs.ShowMessageAsync(this, "Approval Revoked", removed ? "The saved fingerprint was removed." : "No saved approval existed for this executable path.", DialogSeverity.Information);
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowMessageAsync(this, "Could Not Revoke Approval", ex.Message, DialogSeverity.Error);
+        }
+    }
+
     private async void TestWebTools_Click(object? sender, RoutedEventArgs e)
     {
         var results = new List<string>();
@@ -68,6 +138,27 @@ public partial class WebToolsWindow : Window
                 continue;
             }
 
+            TrustCheckResult trust;
+            try
+            {
+                trust = await _trustService.CheckAsync(id, executable);
+            }
+            catch (Exception ex)
+            {
+                SetTrustStatus(id, "could not check: " + ex.Message);
+                results.Add($"{WebToolRegistry.GetLabel(id)}: not run because its fingerprint could not be checked ({ex.Message})");
+                continue;
+            }
+            if (trust.Status != TrustStatus.Matches)
+            {
+                string trustText = trust.Status == TrustStatus.Changed ? "approved fingerprint no longer matches" : "not user-verified";
+                SetTrustStatus(id, trustText);
+                SetVersion(id, trustText);
+                results.Add($"{WebToolRegistry.GetLabel(id)}: not run because it is {trustText}. Use Review and trust after inspecting the executable. Path: {executable}");
+                continue;
+            }
+
+            SetTrustStatus(id, "User verified — fingerprint matches");
             string argument = id == "w3c" ? "--help" : "--version";
             string command = $"{WebToolRegistry.Quote(executable)} {argument}";
             try
@@ -128,6 +219,30 @@ public partial class WebToolsWindow : Window
             start.ArgumentList.Add(argument);
         }
         return start;
+    }
+
+    private void SetTrustStatus(string id, string value)
+    {
+        string controlName = id switch
+        {
+            "vnu" => "VnuTrustText",
+            "node" => "NodeTrustText",
+            "linkinator" => "LinkinatorTrustText",
+            "lychee" => "LycheeTrustText",
+            "w3c" => "W3cTrustText",
+            _ => string.Empty
+        };
+        if (controlName.Length > 0 && this.FindControl<TextBlock>(controlName) is { } label)
+            label.Text = "User verification: " + value;
+    }
+
+    private void SyncPathFieldsToDraft()
+    {
+        _draft.VnuPath = VnuPathTextBox.Text ?? string.Empty;
+        _draft.NodePath = NodePathTextBox.Text ?? string.Empty;
+        _draft.LinkinatorPath = LinkinatorPathTextBox.Text ?? string.Empty;
+        _draft.LycheePath = LycheePathTextBox.Text ?? string.Empty;
+        _draft.W3cLinkCheckerPath = W3cPathTextBox.Text ?? string.Empty;
     }
 
     private void SetVersion(string id, string value)

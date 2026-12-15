@@ -58,6 +58,23 @@ namespace oaiResponsesAvalonia.Services
                     }
                     else if (tool is not ("linkinator" or "lychee")) continue;
 
+                    using (var credentials = new KtsuCredentialService())
+                    {
+                        TrustCheckResult trust = await new WebToolTrustService(credentials).CheckAsync(tool, executable).ConfigureAwait(false);
+                        if (trust.Status != TrustStatus.Matches)
+                        {
+                            return JsonSerializer.Serialize(new
+                            {
+                                ok = true,
+                                link_check_performed = false,
+                                status = trust.Status == TrustStatus.Changed ? "checker_fingerprint_changed" : "checker_not_user_verified",
+                                checker = tool,
+                                executable,
+                                message = $"The configured {tool} executable is not currently user-verified. Review and approve its fingerprint in File > Settings > Web Tools before link checking."
+                            });
+                        }
+                    }
+
                     var run = await TryRunCheckerAsync(tool, executable, fullFolder, websiteUrl, checkExternal, checkCss, checkFragments).ConfigureAwait(false);
                     if (run.Started) return JsonSerializer.Serialize(run.Result);
                 }

@@ -82,6 +82,23 @@ namespace oaiResponsesAvalonia.Services
                     });
                 }
 
+                using (var credentials = new KtsuCredentialService())
+                {
+                    TrustCheckResult trust = await new WebToolTrustService(credentials).CheckAsync("node", nodePath).ConfigureAwait(false);
+                    if (trust.Status != TrustStatus.Matches)
+                    {
+                        return JsonSerializer.Serialize(new
+                        {
+                            ok = true,
+                            syntax_checked = false,
+                            status = trust.Status == TrustStatus.Changed ? "node_fingerprint_changed" : "node_not_user_verified",
+                            path,
+                            node = nodePath,
+                            message = "The configured Node.js executable is not currently user-verified. Review and approve its fingerprint in File > Settings > Web Tools before syntax checking."
+                        });
+                    }
+                }
+
                 return await RunNodeCheckAsync(path, fullPath, nodePath).ConfigureAwait(false);
             }
             catch (Exception ex)

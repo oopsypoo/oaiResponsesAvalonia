@@ -38,6 +38,11 @@ namespace oaiResponsesAvalonia.Services
             if (executable is null)
                 return JsonSerializer.Serialize(new { ok = false, status = "tool_not_found", tool = id, message = "No configured or recognized executable was found." });
 
+            using var credentials = new KtsuCredentialService();
+            TrustCheckResult trust = await new WebToolTrustService(credentials).CheckAsync(id, executable).ConfigureAwait(false);
+            if (trust.Status != TrustStatus.Matches)
+                return JsonSerializer.Serialize(new { ok = false, status = trust.Status == TrustStatus.Changed ? "tool_fingerprint_changed" : "tool_not_user_verified", tool = id, executable, message = "This configured tool is not currently user-verified. Review and approve its fingerprint in File > Settings > Web Tools before asking the AI to run it." });
+
             string command = $"{WebToolRegistry.Quote(executable)} --help";
             try
             {
@@ -153,6 +158,23 @@ namespace oaiResponsesAvalonia.Services
                             css = "https://jigsaw.w3.org/css-validator/"
                         }
                     });
+                }
+
+                using (var credentials = new KtsuCredentialService())
+                {
+                    TrustCheckResult trust = await new WebToolTrustService(credentials).CheckAsync("vnu", launcher.Value.Path).ConfigureAwait(false);
+                    if (trust.Status != TrustStatus.Matches)
+                    {
+                        return JsonSerializer.Serialize(new
+                        {
+                            ok = true,
+                            validated = false,
+                            status = trust.Status == TrustStatus.Changed ? "validator_fingerprint_changed" : "validator_not_user_verified",
+                            path,
+                            validator = launcher.Value.Path,
+                            message = "The configured vnu tool is not currently user-verified. Review and approve its fingerprint in File > Settings > Web Tools before validation."
+                        });
+                    }
                 }
 
                 return await RunVnuAsync(path, fullPath, format, launcher.Value).ConfigureAwait(false);

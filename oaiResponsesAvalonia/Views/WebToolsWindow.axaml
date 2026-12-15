@@ -10,7 +10,7 @@
   <Grid Margin="20" RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0" Margin="0,0,0,16" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="7">
-        <TextBlock Text="Configure local tools available to the AI. Configured paths take priority; blank paths use known names on PATH. Paths are stored in this app's local settings."
+        <TextBlock Text="Configure local tools available to the AI. Configured paths take priority; blank paths use known names on PATH. Paths are stored in this app's local settings. Before a tool can run, explicitly approve its fingerprint. Approval means you trust that exact installed file/package; it does not independently verify its publisher."
                    TextWrapping="Wrap" Margin="0,0,0,8"/>
 
         <TextBlock Text="HTML validator" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>
@@ -20,6 +20,11 @@
           <Button Content="Browse" Tag="VnuPathTextBox" Click="BrowseTool_Click"/>
         </StackPanel>
         <TextBlock x:Name="VnuStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Review and trust vnu" Tag="vnu" Click="TrustTool_Click"/>
+          <Button Content="Revoke" Tag="vnu" Click="RevokeTool_Click"/>
+          <TextBlock x:Name="VnuTrustText" Text="User verification: not checked" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </StackPanel>
         <TextBlock x:Name="HtmlCommandText" TextWrapping="Wrap"/>
 
         <TextBlock Text="CSS validator" FontSize="18" FontWeight="Bold" Margin="0,14,0,0"/>
@@ -37,6 +42,11 @@
           <Button Content="Browse" Tag="NodePathTextBox" Click="BrowseTool_Click"/>
         </StackPanel>
         <TextBlock x:Name="NodeStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Review and trust Node.js" Tag="node" Click="TrustTool_Click"/>
+          <Button Content="Revoke" Tag="node" Click="RevokeTool_Click"/>
+          <TextBlock x:Name="NodeTrustText" Text="User verification: not checked" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </StackPanel>
         <TextBlock x:Name="JavaScriptCommandText" TextWrapping="Wrap"/>
 
         <TextBlock Text="Link-checker" FontSize="18" FontWeight="Bold" Margin="0,14,0,0"/>
@@ -46,6 +56,11 @@
           <Button Content="Browse" Tag="LinkinatorPathTextBox" Click="BrowseTool_Click"/>
         </StackPanel>
         <TextBlock x:Name="LinkinatorStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Review and trust Linkinator" Tag="linkinator" Click="TrustTool_Click"/>
+          <Button Content="Revoke" Tag="linkinator" Click="RevokeTool_Click"/>
+          <TextBlock x:Name="LinkinatorTrustText" Text="User verification: not checked" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </StackPanel>
         <TextBlock x:Name="LinkinatorCommandText" TextWrapping="Wrap"/>
 
         <CheckBox Content="Lychee — alternative local and website link checker" IsChecked="{Binding LycheeEnabled}" Margin="0,8,0,0"/>
@@ -54,6 +69,11 @@
           <Button Content="Browse" Tag="LycheePathTextBox" Click="BrowseTool_Click"/>
         </StackPanel>
         <TextBlock x:Name="LycheeStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Review and trust Lychee" Tag="lychee" Click="TrustTool_Click"/>
+          <Button Content="Revoke" Tag="lychee" Click="RevokeTool_Click"/>
+          <TextBlock x:Name="LycheeTrustText" Text="User verification: not checked" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </StackPanel>
         <TextBlock x:Name="LycheeCommandText" TextWrapping="Wrap"/>
 
         <CheckBox Content="W3C Link Checker — website URL checks (not a local-folder scanner)" IsChecked="{Binding W3cLinkCheckerEnabled}" Margin="0,8,0,0"/>
@@ -62,6 +82,11 @@
           <Button Content="Browse" Tag="W3cPathTextBox" Click="BrowseTool_Click"/>
         </StackPanel>
         <TextBlock x:Name="W3cStatusText" Text="Status/version: not checked" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Review and trust W3C checker" Tag="w3c" Click="TrustTool_Click"/>
+          <Button Content="Revoke" Tag="w3c" Click="RevokeTool_Click"/>
+          <TextBlock x:Name="W3cTrustText" Text="User verification: not checked" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </StackPanel>
         <TextBlock x:Name="W3cCommandText" TextWrapping="Wrap"/>
 
         <TextBlock Text="Preference order (comma-separated): linkinator, lychee, w3c, local" Margin="0,10,0,0"/>

@@ -10,7 +10,7 @@
   <Grid Margin="20" RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0" Margin="0,0,0,16" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="7">
-        <TextBlock Text="Configure local tools available to the AI. Configured paths take priority; blank paths use known names on PATH. Paths are stored in this app's local settings. Before a tool can run, explicitly approve its fingerprint. Approval means you trust that exact installed file/package; it does not independently verify its publisher."
+        <TextBlock Text="Configure local tools available to the AI. Configured paths take priority; blank paths use known names on PATH. Paths are stored in this app's local settings. Before a tool can run, explicitly approve its fingerprint. Approval does not independently verify its publisher or sandbox the tool; it runs with your user account's permissions."
                    TextWrapping="Wrap" Margin="0,0,0,8"/>
 
         <TextBlock Text="HTML validator" FontSize="18" FontWeight="Bold" Margin="0,8,0,0"/>

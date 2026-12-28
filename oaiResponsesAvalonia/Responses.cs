@@ -244,7 +244,7 @@ namespace oaiResponsesAvalonia
                          - If you need options for a configured web tool, call get_web_tool_help with its known tool ID; do not run arbitrary commands or guess flags.
                          - When the user explicitly asks to check links in a project, use check_project_links. It follows the configured checker priority from File > Settings > Web Tools; clearly identify whether Linkinator, Lychee, W3C Link Checker, or the limited built-in fallback performed the check. Do not present the fallback as a professional checker, and state that it cannot validate external URLs.
                          - Only call preview_web_project when the user explicitly asks to open/preview a web project or page. Choose the project folder and HTML entry file from workspace files; default entry is index.html. This serves static files read-only on loopback in the application's NativeWebView and stops the server when its window closes. Do not claim it starts a framework development server. Previewed HTML and JavaScript execute in the WebView.
-                        - npm_project operations start from the configured workspace root, require execution approval, and are recorded in the Activity window. Use only its defined operations; never construct an arbitrary npm or shell command.
+                        - npm_project operations start from the configured workspace root, require execution approval, and are recorded in the Activity window. Supported operations include npm update with no package names (update dependencies) or validated package names. Use only defined operations; never construct an arbitrary npm or shell command.
                         - If approval is ambiguous, ask for clarification.";
         }
         private static bool IsWriteDeveloperTool(string toolName)
@@ -726,15 +726,15 @@ namespace oaiResponsesAvalonia
                 {
                     type = "function",
                     name = "npm_project",
-                    description = "Run a constrained npm task from the workspace root. Supports listing scripts, npm test, a named npm run script, npm install with optional validated package specifications and dev_dependency, npm help for one topic, and npm config get for approved non-secret keys. Install modifies package.json/package-lock.json as applicable, accesses the npm registry, and may run package lifecycle scripts; user approval is required. No arbitrary shell commands or config writes are accepted. npm run and install processes are tracked and can be stopped through Developer Tools.",
+                    description = "Run a constrained npm task from the workspace root. Supports listing scripts, npm test, a named npm run script, npm install with optional validated package specifications and dev_dependency, npm update for all dependencies or selected package names, npm help for one topic, and npm config get for approved non-secret keys. Install and update can modify package files and node_modules, access the npm registry, and may run package lifecycle scripts; user approval is required. No arbitrary shell commands or config writes are accepted. npm run, install, and update processes are tracked and can be stopped through Developer Tools.",
                     parameters = new
                     {
                         type = "object",
                         properties = new
                         {
-                            operation = new { type = "string", @enum = new[] { "list_scripts", "test", "run", "install", "help", "config_get" } },
+                            operation = new { type = "string", @enum = new[] { "list_scripts", "test", "run", "install", "update", "help", "config_get" } },
                             script = new { type = "string", description = "Required for operation=run; a single npm script name." },
-                            packages = new { type = "array", items = new { type = "string" }, maxItems = 20, description = "Optional for operation=install; package names with optional simple version/tag, such as three or three@0.180.0. Omit to install the project's existing dependencies." },
+                            packages = new { type = "array", items = new { type = "string" }, maxItems = 20, description = "For operation=install, optional package specs with a simple version/tag; omit to install existing dependencies. For operation=update, optional package names only (no versions); omit to update all dependencies." },
                             dev_dependency = new { type = "boolean", description = "Optional for operation=install; save named packages as devDependencies instead of dependencies." },
                             topic = new { type = "string", description = "Required for operation=help; one npm help topic." },
                             config_key = new { type = "string", @enum = new[] { "cache", "prefix", "user-agent", "save-exact", "fund", "audit", "engine-strict" }, description = "Required for operation=config_get; restricted to approved non-secret configuration keys." }

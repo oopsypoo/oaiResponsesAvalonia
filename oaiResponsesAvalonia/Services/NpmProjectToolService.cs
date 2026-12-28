@@ -11,6 +11,7 @@ namespace oaiResponsesAvalonia.Services
         private static readonly Regex SafeScriptName = new("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$", RegexOptions.CultureInvariant);
         private static readonly Regex SafeHelpTopic = new("^[a-z][a-z0-9-]{0,31}$", RegexOptions.CultureInvariant);
         private static readonly Regex SafePackageSpec = new("^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(?:@[A-Za-z0-9][A-Za-z0-9._~-]*)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        private static readonly Regex SafePackageName = new("^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         private static readonly HashSet<string> SafeConfigKeys = new(StringComparer.OrdinalIgnoreCase)
         {
             "cache", "prefix", "user-agent", "save-exact", "fund", "audit", "engine-strict"
@@ -57,6 +58,16 @@ namespace oaiResponsesAvalonia.Services
                             throw new InvalidOperationException("dev_dependency can only be used when installing named packages.");
                         return await _processManager.StartNpmInstallAsync(_guard.RootFullPath, safePackages, devDependency);
 
+                    case "update":
+                        string[] updatePackages = packages ?? Array.Empty<string>();
+                        if (updatePackages.Length > 20)
+                            throw new InvalidOperationException("A maximum of 20 package names can be updated at once.");
+                        if (devDependency)
+                            throw new InvalidOperationException("dev_dependency applies only to npm install, not npm update.");
+                        foreach (string package in updatePackages)
+                            ValidateToken(package, SafePackageName, "package name");
+                        return await _processManager.StartNpmUpdateAsync(_guard.RootFullPath, updatePackages);
+
                     case "test":
                         return await ExecuteCapturedAsync("test");
 
@@ -74,7 +85,7 @@ namespace oaiResponsesAvalonia.Services
                         return await ExecuteCapturedAsync("config", "get", safeConfigKey);
 
                     default:
-                        throw new InvalidOperationException("Supported npm operations are list_scripts, test, run, install, help, and config_get.");
+                        throw new InvalidOperationException("Supported npm operations are list_scripts, test, run, install, update, help, and config_get.");
                 }
             }
             catch (Exception ex)

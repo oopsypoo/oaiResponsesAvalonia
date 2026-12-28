@@ -112,6 +112,26 @@ namespace oaiResponsesAvalonia.Services
             return StartNpmProcessAsync(workspaceRoot, operation, arguments.ToArray());
         }
 
+        public Task<string> StartNpmUpdateAsync(string workspaceRoot, string[] packages)
+        {
+            packages ??= Array.Empty<string>();
+            if (packages.Length > 20)
+                return Task.FromResult(Failure(new InvalidOperationException("A maximum of 20 package names can be updated at once.")));
+
+            const string safePackageNamePattern = "^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$";
+            foreach (string package in packages)
+            {
+                if (string.IsNullOrWhiteSpace(package) ||
+                    !Regex.IsMatch(package, safePackageNamePattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase))
+                    return Task.FromResult(Failure(new InvalidOperationException("Only package names without versions or flags are accepted for npm update.")));
+            }
+
+            var arguments = new System.Collections.Generic.List<string> { "update" };
+            arguments.AddRange(packages);
+            string operation = "npm " + string.Join(" ", arguments);
+            return StartNpmProcessAsync(workspaceRoot, operation, arguments.ToArray());
+        }
+
         private Task<string> StartNpmProcessAsync(string workspaceRoot, string operation, params string[] arguments)
         {
             try

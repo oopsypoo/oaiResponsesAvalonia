@@ -243,7 +243,7 @@ namespace oaiResponsesAvalonia
                          - When the user explicitly asks to validate a supported web file, use validate_web_file even if no write just occurred. vnu does not validate JavaScript; do not claim .js files were validated.
                          - If you need options for a configured web tool, call get_web_tool_help with its known tool ID; do not run arbitrary commands or guess flags.
                          - When the user explicitly asks to check links in a project, use check_project_links. It follows the configured checker priority from File > Settings > Web Tools; clearly identify whether Linkinator, Lychee, W3C Link Checker, or the limited built-in fallback performed the check. Do not present the fallback as a professional checker, and state that it cannot validate external URLs.
-                         - Only call preview_web_project when the user explicitly asks to open/preview a web project or page. Choose the project folder and HTML entry file from workspace files; default entry is index.html. This serves static files read-only on loopback in the application's NativeWebView and stops the server when its window closes. Do not claim it starts a framework development server. Previewed HTML and JavaScript execute in the WebView.
+                         - Only call preview_web_project when the user explicitly asks to open/preview a web project or page. Choose the project folder and HTML entry file from workspace files; default entry is index.html. This serves static files read-only on loopback in the application's NativeWebView and stops the server when its window closes. Do not claim it starts a framework development server. Previewed HTML and JavaScript execute in the WebView. When the user requests preview of a running local development server, inspect the npm script output for its local HTTP(S) URL and call preview_local_web_url; it opens an already-running localhost or loopback URL in NativeWebView and does not start or stop the npm process.
                         - npm_project operations start from the configured workspace root, require execution approval, and are recorded in the Activity window. Supported operations include npm update with no package names (update dependencies) or validated package names. Use only defined operations; never construct an arbitrary npm or shell command.
                         - If approval is ambiguous, ask for clarification.";
         }
@@ -510,6 +510,23 @@ namespace oaiResponsesAvalonia
                         entry_file = new { type = "string", description = "Optional HTML entry file relative to the selected folder; defaults to index.html." }
                     },
                     required = new[] { "folder" },
+                    additionalProperties = false
+                }
+            });
+
+            tools.Add(new
+            {
+                type = "function",
+                name = "preview_local_web_url",
+                description = "Only when explicitly asked to preview a running local development server. Open an HTTP(S) URL hosted only on localhost or a loopback IP address in the application's NativeWebView. The server must already be running; this does not start npm or any other process. JavaScript in the page executes in the WebView.",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        url = new { type = "string", description = "Absolute HTTP(S) URL printed by the running development server, such as http://localhost:5173/. Only localhost or loopback IP addresses are accepted." }
+                    },
+                    required = new[] { "url" },
                     additionalProperties = false
                 }
             });

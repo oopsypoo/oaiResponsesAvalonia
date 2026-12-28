@@ -115,6 +115,11 @@ namespace oaiResponsesAvalonia.Services
                         ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "JavaScript syntax checking is not enabled." })
                         : await _javaScriptSyntaxToolService.CheckProjectFileAsync(GetString(root, "path"));
 
+                case "preview_local_web_url":
+                    return _webPreviewToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "Web project preview is not enabled." })
+                        : await _webPreviewToolService.OpenLocalServerPreviewAsync(GetString(root, "url"));
+
                 case "preview_web_project":
                     return _webPreviewToolService is null
                         ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "Web project preview is not enabled." })

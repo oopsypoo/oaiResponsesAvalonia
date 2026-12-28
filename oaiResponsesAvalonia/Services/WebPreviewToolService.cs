@@ -90,6 +90,42 @@ public sealed class WebPreviewToolService
         }
     }
 
+    public async Task<string> OpenLocalServerPreviewAsync(string address)
+    {
+        try
+        {
+            if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) ||
+                uri is null ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                !uri.IsLoopback ||
+                !string.IsNullOrEmpty(uri.UserInfo))
+            {
+                throw new InvalidOperationException("The preview URL must be an absolute HTTP(S) URL hosted on localhost or a loopback IP address, with no embedded credentials.");
+            }
+
+            string title = $"Local server — {uri.Host}:{uri.Port}";
+            var previewWindow = new WebPreviewWindow(title, uri);
+            await Dispatcher.UIThread.InvokeAsync(previewWindow.Show);
+
+            return JsonSerializer.Serialize(new
+            {
+                ok = true,
+                status = "preview_opened",
+                address = uri.ToString(),
+                message = "The local development server is open in the NativeWebView window. The server process remains managed separately in Developer Tools Activity."
+            });
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                ok = false,
+                status = "preview_failed",
+                error = ex.Message
+            });
+        }
+    }
+
     private static bool IsWithin(string root, string path)
     {
         string normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));

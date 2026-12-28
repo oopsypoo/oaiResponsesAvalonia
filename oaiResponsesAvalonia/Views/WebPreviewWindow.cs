@@ -8,12 +8,17 @@ namespace oaiResponsesAvalonia.Views;
 internal sealed class WebPreviewWindow : Window
 {
     private readonly NativeWebView _webView;
-    private readonly WebPreviewAssetServer _server;
+    private readonly WebPreviewAssetServer? _server;
     private readonly Uri _entryUri;
 
     public WebPreviewWindow(string title, WebPreviewAssetServer server, Uri entryUri)
+        : this(title, entryUri)
     {
         _server = server;
+    }
+
+    public WebPreviewWindow(string title, Uri entryUri)
+    {
         _entryUri = entryUri;
         _webView = new NativeWebView();
         var host = new Grid();
@@ -32,6 +37,7 @@ internal sealed class WebPreviewWindow : Window
 
     private async void Window_Closed(object? sender, EventArgs e)
     {
-        await _server.DisposeAsync();
+        if (_server is not null)
+            await _server.DisposeAsync();
     }
 }

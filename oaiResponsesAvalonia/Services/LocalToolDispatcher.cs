@@ -13,6 +13,7 @@ namespace oaiResponsesAvalonia.Services
         private readonly JavaScriptSyntaxToolService? _javaScriptSyntaxToolService;
         private readonly WebPreviewToolService? _webPreviewToolService;
         private readonly ProjectLinkCheckToolService? _projectLinkCheckToolService;
+        private readonly NpmProjectToolService? _npmProjectToolService;
 
         public LocalToolDispatcher(
             ProjectFileToolService fileService,
@@ -72,7 +73,8 @@ namespace oaiResponsesAvalonia.Services
             WebValidationToolService? webValidationToolService,
             JavaScriptSyntaxToolService? javaScriptSyntaxToolService,
             WebPreviewToolService? webPreviewToolService,
-            ProjectLinkCheckToolService? projectLinkCheckToolService)
+            ProjectLinkCheckToolService? projectLinkCheckToolService,
+            NpmProjectToolService? npmProjectToolService = null)
         {
             _fileService = fileService;
             _searchService = searchService;
@@ -82,6 +84,7 @@ namespace oaiResponsesAvalonia.Services
             _javaScriptSyntaxToolService = javaScriptSyntaxToolService;
             _webPreviewToolService = webPreviewToolService;
             _projectLinkCheckToolService = projectLinkCheckToolService;
+            _npmProjectToolService = npmProjectToolService;
         }
 
         public async Task<string> DispatchAsync(string toolName, string argumentsJson)
@@ -193,6 +196,17 @@ namespace oaiResponsesAvalonia.Services
                 case "stop_running_process":
                     return _dotNetProjectService.StopRunningProcess(GetString(root, "process_id"));
 
+                case "npm_project":
+                    return _npmProjectToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, status = "tool_unavailable", error = "npm project tools are not enabled." })
+                        : await _npmProjectToolService.ExecuteAsync(
+                            GetString(root, "operation"),
+                            GetString(root, "script"),
+                            GetString(root, "topic"),
+                            GetString(root, "config_key"),
+                            GetStringArray(root, "packages"),
+                            GetBool(root, "dev_dependency") ?? false);
+
                 case "img_command":
                     return _aiImageSessionService is null
                         ? JsonSerializer.Serialize(new { ok = false, error = "AI image Session is not enabled." })
@@ -212,6 +226,24 @@ namespace oaiResponsesAvalonia.Services
             return root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String
                 ? prop.GetString() ?? string.Empty
                 : string.Empty;
+        }
+
+        private static string[] GetStringArray(JsonElement root, string name)
+        {
+            if (!root.TryGetProperty(name, out var prop))
+                return System.Array.Empty<string>();
+            if (prop.ValueKind != JsonValueKind.Array)
+                return new[] { string.Empty };
+
+            var values = new System.Collections.Generic.List<string>();
+            foreach (JsonElement item in prop.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String)
+                    return new[] { string.Empty };
+                values.Add(item.GetString() ?? string.Empty);
+            }
+
+            return values.ToArray();
         }
 
         private static int? GetInt(JsonElement root, string name)

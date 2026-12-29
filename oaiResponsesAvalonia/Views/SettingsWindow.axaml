@@ -30,6 +30,10 @@
           <TextBox x:Name="FilesTextBox" Width="420" Text="{Binding FilesFolder}" VerticalAlignment="Center"/>
           <Button Content="Browse" Width="80" Margin="8,0,0,0" Click="BrowseFiles_Click"/>
         </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
+          <Label Content="OpenAI timeout:&#x0A;(seconds)" Width="120" VerticalAlignment="Center"/>
+          <TextBox x:Name="OpenAiTimeoutTextBox" Width="120" VerticalAlignment="Center" ToolTip.Tip="Maximum time allowed for each OpenAI API request. Default: 300 seconds."/>
+        </StackPanel>
         <Button Content="Proton Sync..." HorizontalAlignment="Left" Margin="0,8,0,4" Click="OpenProtonSync_Click" ToolTip.Tip="Configure Proton Drive authentication and synchronization."/>
         <Button Content="Web Tools..." HorizontalAlignment="Left" Margin="0,4,0,10" Click="OpenWebTools_Click" ToolTip.Tip="Configure local validators, link checkers, and JavaScript tools available to the AI."/>
       </StackPanel>

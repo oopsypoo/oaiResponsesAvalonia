@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using Object = System.Object;
 
@@ -16,6 +17,7 @@ namespace oaiResponsesAvalonia
     public class Responses : IDisposable
     {
         private readonly HttpClient _httpClient;
+        public int RequestTimeoutSeconds { get; set; } = 300;
         private const string ResponsesEndpoint = "https://api.openai.com/v1/responses";
         // Add these properties to the Responses class (public for UI binding)
         public string CurrentReasoning { get; set; } = "none"; // default
@@ -48,18 +50,26 @@ namespace oaiResponsesAvalonia
         {
             _httpClient = new HttpClient
             {
-                Timeout = TimeSpan.FromMinutes(5)
+                Timeout = System.Threading.Timeout.InfiniteTimeSpan
             };
             _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
 
         }
+        private CancellationTokenSource CreateRequestTimeout(CancellationToken cancellationToken)
+        {
+            var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(RequestTimeoutSeconds, 1, 86400)));
+            return timeout;
+        }
+
         // Updated to accept the DB-rehydrated history
         // Responses.cs
 
         public async Task<ResponsesResult> GetChatCompletionAsync(
             List<object> openAIContext,
             IProgress<string>? progress = null,
-            Func<string, string, string, string, string, Task>? onToolCallActivityAsync = null)
+            Func<string, string, string, string, string, Task>? onToolCallActivityAsync = null,
+            CancellationToken cancellationToken = default)
         {
             if (!RuntimeOptions.Current.OpenAiEnabled)
                 throw new InvalidOperationException("OpenAI API requests are disabled by the --offline runtime option.");
@@ -84,8 +94,9 @@ namespace oaiResponsesAvalonia
             var content = new StringContent(json, Encoding.UTF8, "application/json");
             //using var response = await _httpClient.PostAsync(ResponsesEndpoint, content);
             progress?.Report("Sending request to OpenAI");
-            var response = await _httpClient.PostAsync(ResponsesEndpoint, content);
-            var responseString = await response.Content.ReadAsStringAsync();
+            using var requestTimeout = CreateRequestTimeout(cancellationToken);
+            using var response = await _httpClient.PostAsync(ResponsesEndpoint, content, requestTimeout.Token);
+            var responseString = await response.Content.ReadAsStringAsync(requestTimeout.Token);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -888,7 +899,8 @@ namespace oaiResponsesAvalonia
         Func<string, Task>? onWorkspaceRootChangedAsync = null,
         IProgress<string>? progress = null,
         Func<string, string, string, string, string, Task>? onToolCallActivityAsync = null,
-        IReadOnlyList<McpServerConfig>? mcpServers = null)
+        IReadOnlyList<McpServerConfig>? mcpServers = null,
+        CancellationToken cancellationToken = default)
         {
             if (!RuntimeOptions.Current.OpenAiEnabled)
                 throw new InvalidOperationException("OpenAI API requests are disabled by the --offline runtime option.");
@@ -916,13 +928,13 @@ namespace oaiResponsesAvalonia
             if (!developerToolsActive && mcp == null && !customSearchActive && !aiImageSessionActive)
             {
                 progress?.Report("Sending request to OpenAI...");
-                return await GetChatCompletionAsync(openAIContext, progress, onToolCallActivityAsync);
+                return await GetChatCompletionAsync(openAIContext, progress, onToolCallActivityAsync, cancellationToken);
             }
 
             try
             {
                 return await RunToolLoopAsync(openAIContext, developerToolsActive ? developerToolsOptions! : new DeveloperToolsOptions { Enabled = false, RepositoryRoot = System.IO.Path.GetTempPath() },
-                    developerToolsActive, aiImageSessionActive, mcp, confirmLocalCallAsync, onToolCallLoggedAsync, onWorkspaceRootChangedAsync, progress, onToolCallActivityAsync);
+                    developerToolsActive, aiImageSessionActive, mcp, confirmLocalCallAsync, onToolCallLoggedAsync, onWorkspaceRootChangedAsync, progress, onToolCallActivityAsync, cancellationToken);
             }
             finally
             {
@@ -941,7 +953,8 @@ namespace oaiResponsesAvalonia
             Func<string, string, string, Task>? onToolCallLoggedAsync,
             Func<string, Task>? onWorkspaceRootChangedAsync,
             IProgress<string>? progress,
-            Func<string, string, string, string, string, Task>? onToolCallActivityAsync)
+            Func<string, string, string, string, string, Task>? onToolCallActivityAsync,
+            CancellationToken cancellationToken)
         {
             var guard = new WorkspaceGuard(developerToolsOptions);
             var processManager = new DeveloperProcessManager();
@@ -989,9 +1002,10 @@ namespace oaiResponsesAvalonia
 #endif
                 progress?.Report("Sending request to OpenAI...");
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
-                var response = await _httpClient.PostAsync(ResponsesEndpoint, content);
+                using var requestTimeout = CreateRequestTimeout(cancellationToken);
+                using var response = await _httpClient.PostAsync(ResponsesEndpoint, content, requestTimeout.Token);
                 progress?.Report("Reading response content..");
-                var responseString = await response.Content.ReadAsStringAsync();
+                var responseString = await response.Content.ReadAsStringAsync(requestTimeout.Token);
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -1272,8 +1286,9 @@ namespace oaiResponsesAvalonia
             var json = JsonSerializer.Serialize(request, options);
             var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-            using var response = await _httpClient.PostAsync(ResponsesEndpoint, content);
-            var responseString = await response.Content.ReadAsStringAsync();
+            using var requestTimeout = CreateRequestTimeout(CancellationToken.None);
+            using var response = await _httpClient.PostAsync(ResponsesEndpoint, content, requestTimeout.Token);
+            var responseString = await response.Content.ReadAsStringAsync(requestTimeout.Token);
 
             if (!response.IsSuccessStatusCode)
                 return $"Error {response.StatusCode}: {responseString}";
@@ -1462,11 +1477,12 @@ namespace oaiResponsesAvalonia
             var request = new HttpRequestMessage(HttpMethod.Delete,
                 $"{ResponsesEndpoint}/{responseId}");
 
-            using var response = await _httpClient.SendAsync(request);
+            using var requestTimeout = CreateRequestTimeout(CancellationToken.None);
+            using var response = await _httpClient.SendAsync(request, requestTimeout.Token);
             if (!response.IsSuccessStatusCode)
                 return false;
 
-            var body = await response.Content.ReadAsStringAsync();
+            var body = await response.Content.ReadAsStringAsync(requestTimeout.Token);
             // API returns { "id": "...", "object": "response", "deleted": true }
             return body.Contains("\"deleted\": true", StringComparison.OrdinalIgnoreCase);
         }

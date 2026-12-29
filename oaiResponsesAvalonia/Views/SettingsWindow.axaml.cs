@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using oaiResponsesAvalonia.Services;
 using System;
 using System.IO;
+using System.Globalization;
 using System.Threading.Tasks;
 
 namespace oaiResponsesAvalonia.Views
@@ -21,6 +22,7 @@ namespace oaiResponsesAvalonia.Views
             InitializeComponent();
             Settings = settings;
             DataContext = settings;
+            OpenAiTimeoutTextBox.Text = settings.OpenAiTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
         }
 
         private async void OpenProtonSync_Click(object? sender, RoutedEventArgs e)
@@ -160,6 +162,16 @@ namespace oaiResponsesAvalonia.Views
 
         private async void Save_Click(object sender, RoutedEventArgs e)
         {
+            if (!int.TryParse(OpenAiTimeoutTextBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int timeoutSeconds) || timeoutSeconds is < 1 or > 86400)
+            {
+                await _dialogs.ShowMessageAsync(
+                    this,
+                    "Invalid OpenAI Timeout",
+                    "Enter a whole number of seconds between 1 and 86400.",
+                    DialogSeverity.Warning);
+                return;
+            }
+
             Settings.SavedImagesFolder = SavedImagesFolderTextBox.Text?.Trim() ?? string.Empty;
             if (!AppSettings.IsValidSavedImagesFolder(Settings.SavedImagesFolder))
             {
@@ -197,6 +209,7 @@ namespace oaiResponsesAvalonia.Views
                 return;
             }
 
+            Settings.OpenAiTimeoutSeconds = timeoutSeconds;
             AppSettings.SaveSettings(Settings);
             Close(true);
         }

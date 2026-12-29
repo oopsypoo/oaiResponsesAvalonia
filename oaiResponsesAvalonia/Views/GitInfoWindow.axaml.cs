@@ -11,8 +11,8 @@ namespace oaiResponsesAvalonia.Views
 {
     public partial class GitInfoWindow : Window
     {
-        private static readonly IBrush AddedLineBrush = new SolidColorBrush(Color.Parse("#2E8B57"));
-        private static readonly IBrush RemovedLineBrush = new SolidColorBrush(Color.Parse("#C0392B"));
+        private static readonly IBrush AddedLineBrush = new SolidColorBrush(Color.Parse("#008F00"));
+        private static readonly IBrush RemovedLineBrush = new SolidColorBrush(Color.Parse("#D00000"));
         private static readonly IBrush HunkHeaderBrush = new SolidColorBrush(Color.Parse("#2875A7"));
         private static readonly IBrush DiffHeaderBrush = new SolidColorBrush(Color.Parse("#75628A"));
         private static readonly IBrush MetadataBrush = new SolidColorBrush(Color.Parse("#687386"));

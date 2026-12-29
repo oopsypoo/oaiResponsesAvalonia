@@ -2,17 +2,25 @@
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Git Info"
-        Width="680"
-        Height="420"
-        MinWidth="480"
-        MinHeight="300"
+        Width="980"
+        Height="640"
+        MinWidth="680"
+        MinHeight="420"
         WindowStartupLocation="CenterOwner">
-    <Grid Margin="12" RowDefinitions="Auto,*,Auto">
-        <TextBlock Grid.Row="0"
-                   Margin="0,0,0,8"
-                   FontSize="16"
-                   FontWeight="SemiBold"
-                   Text="Read-only repository status" />
+    <Grid Margin="12" RowDefinitions="Auto,120,*,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <TextBlock Grid.Column="0"
+                       VerticalAlignment="Center"
+                       FontSize="16"
+                       FontWeight="SemiBold"
+                       Text="Read-only repository status and changed-file diffs" />
+            <Button x:Name="RefreshButton"
+                    Grid.Column="1"
+                    MinWidth="90"
+                    Click="Refresh_Click"
+                    Content="Refresh" />
+        </Grid>
+
         <TextBox x:Name="GitInfoTextBox"
                  Grid.Row="1"
                  IsReadOnly="True"
@@ -22,7 +30,29 @@
                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                  TextWrapping="NoWrap" />
-        <Button Grid.Row="2"
+
+        <Grid Grid.Row="2" Margin="0,8,0,0" ColumnDefinitions="280,4,*">
+            <ListBox x:Name="ChangedFilesList"
+                     Grid.Column="0"
+                     SelectionChanged="ChangedFilesList_SelectionChanged" />
+            <GridSplitter Grid.Column="1"
+                          ResizeDirection="Columns"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch" />
+            <TextBox x:Name="DiffTextBox"
+                     Grid.Column="2"
+                     Margin="8,0,0,0"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     FontFamily="Consolas"
+                     FontSize="12"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     TextWrapping="NoWrap"
+                     PlaceholderText="Select a changed file to view its diff." />
+        </Grid>
+
+        <Button Grid.Row="3"
                 Width="90"
                 Margin="0,10,0,0"
                 HorizontalAlignment="Right"

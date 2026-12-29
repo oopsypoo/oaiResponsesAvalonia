@@ -1867,8 +1867,8 @@ namespace oaiResponsesAvalonia.Views
 
         private async void btnDeveloperGitInfo_Click(object? sender, RoutedEventArgs e)
         {
-            string status = await new GitStatusService().GetStatusAsync(ResponsesState?.DeveloperRepositoryRoot);
-            var gitInfoWindow = new GitInfoWindow(status);
+            var gitInfoWindow = new GitInfoWindow(ResponsesState?.DeveloperRepositoryRoot);
+            
             await gitInfoWindow.ShowDialog(this);
         }
 

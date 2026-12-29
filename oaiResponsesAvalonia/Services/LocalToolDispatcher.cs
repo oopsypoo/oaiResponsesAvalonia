@@ -14,6 +14,7 @@ namespace oaiResponsesAvalonia.Services
         private readonly WebPreviewToolService? _webPreviewToolService;
         private readonly ProjectLinkCheckToolService? _projectLinkCheckToolService;
         private readonly NpmProjectToolService? _npmProjectToolService;
+        private readonly GitAnalysisToolService? _gitAnalysisToolService;
 
         public LocalToolDispatcher(
             ProjectFileToolService fileService,
@@ -74,7 +75,8 @@ namespace oaiResponsesAvalonia.Services
             JavaScriptSyntaxToolService? javaScriptSyntaxToolService,
             WebPreviewToolService? webPreviewToolService,
             ProjectLinkCheckToolService? projectLinkCheckToolService,
-            NpmProjectToolService? npmProjectToolService = null)
+            NpmProjectToolService? npmProjectToolService = null,
+            GitAnalysisToolService? gitAnalysisToolService = null)
         {
             _fileService = fileService;
             _searchService = searchService;
@@ -85,6 +87,7 @@ namespace oaiResponsesAvalonia.Services
             _webPreviewToolService = webPreviewToolService;
             _projectLinkCheckToolService = projectLinkCheckToolService;
             _npmProjectToolService = npmProjectToolService;
+            _gitAnalysisToolService = gitAnalysisToolService;
         }
 
         public async Task<string> DispatchAsync(string toolName, string argumentsJson)
@@ -216,6 +219,31 @@ namespace oaiResponsesAvalonia.Services
                     return _aiImageSessionService is null
                         ? JsonSerializer.Serialize(new { ok = false, error = "AI image Session is not enabled." })
                         : _aiImageSessionService.Execute(GetString(root, "command"));
+
+                case "git_status":
+                    return _gitAnalysisToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, error = "AI Git tools are not enabled." })
+                        : await _gitAnalysisToolService.GetStatusAsync();
+
+                case "git_changed_files":
+                    return _gitAnalysisToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, error = "AI Git tools are not enabled." })
+                        : await _gitAnalysisToolService.GetChangedFilesAsync();
+
+                case "git_diff":
+                    return _gitAnalysisToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, error = "AI Git tools are not enabled." })
+                        : await _gitAnalysisToolService.GetDiffAsync(GetString(root, "path"));
+
+                case "git_recent_commits":
+                    return _gitAnalysisToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, error = "AI Git tools are not enabled." })
+                        : await _gitAnalysisToolService.GetRecentCommitsAsync(GetInt(root, "limit"), GetString(root, "path"));
+
+                case "git_compare":
+                    return _gitAnalysisToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, error = "AI Git tools are not enabled." })
+                        : await _gitAnalysisToolService.CompareAsync(GetString(root, "base_ref"), GetString(root, "target_ref"));
 
                 default:
                     return JsonSerializer.Serialize(new

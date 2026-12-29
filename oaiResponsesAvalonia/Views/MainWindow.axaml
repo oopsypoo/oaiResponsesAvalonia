@@ -500,6 +500,7 @@
                                             Padding="8,4"
                                             VerticalAlignment="Center"
                                             Content="Open Activity"
+                                             Background="#FFF0C2"
                                             
                                             Click="OpenDeveloperActivityWindow_Click" />
                                     <Button DockPanel.Dock="Right"
@@ -508,6 +509,7 @@
                                             VerticalAlignment="Center"
                                             x:Name="btnStopOpenAiConnection"
                                             Content="Stop Connection"
+                                             Background="#F3D6D6"
                                             IsEnabled="False"
                                             Click="StopOpenAiConnection_Click" />
                                     

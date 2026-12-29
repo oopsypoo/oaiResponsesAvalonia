@@ -39,17 +39,15 @@
                           ResizeDirection="Columns"
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch" />
-            <TextBox x:Name="DiffTextBox"
-                     Grid.Column="2"
-                     Margin="8,0,0,0"
-                     IsReadOnly="True"
-                     AcceptsReturn="True"
-                     FontFamily="Consolas"
-                     FontSize="12"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     TextWrapping="NoWrap"
-                     PlaceholderText="Select a changed file to view its diff." />
+            <ScrollViewer Grid.Column="2"
+                          Margin="8,0,0,0"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock x:Name="DiffTextBlock"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     TextWrapping="NoWrap" />
+            </ScrollViewer>
         </Grid>
 
         <Button Grid.Row="3"

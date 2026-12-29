@@ -231,7 +231,7 @@ namespace oaiResponsesAvalonia.Services
                 if (staged)
                     startInfo.ArgumentList.Add("--cached");
                 startInfo.ArgumentList.Add("--");
-                startInfo.ArgumentList.Add(path);
+                startInfo.ArgumentList.Add(":(literal)" + path);
 
                 using var process = new Process { StartInfo = startInfo };
                 if (!process.Start())

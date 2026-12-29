@@ -502,6 +502,14 @@
                                             Content="Open Activity"
                                             
                                             Click="OpenDeveloperActivityWindow_Click" />
+                                    <Button DockPanel.Dock="Right"
+                                            Margin="8,0,0,0"
+                                            Padding="8,4"
+                                            VerticalAlignment="Center"
+                                            x:Name="btnStopOpenAiConnection"
+                                            Content="Stop Connection"
+                                            IsEnabled="False"
+                                            Click="StopOpenAiConnection_Click" />
                                     
                                 </DockPanel>
 

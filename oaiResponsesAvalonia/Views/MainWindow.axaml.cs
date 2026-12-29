@@ -620,6 +620,8 @@ public partial class MainWindow : Window
         {
             ApplyWebSearchSettingsToClient();
             EnsureSavePaths();
+            if (_responsesClient is not null)
+                _responsesClient.RequestTimeoutSeconds = _settings.OpenAiTimeoutSeconds;
             _imageGalleryWindow?.UpdateRoots(savepath_images, savepath_saved_images);
         }
     }

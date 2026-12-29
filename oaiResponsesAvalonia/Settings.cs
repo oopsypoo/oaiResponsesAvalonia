@@ -29,6 +29,7 @@ namespace oaiResponsesAvalonia
         public string CustomSearchCountry { get; set; } = string.Empty;
         public string CustomSearchLanguage { get; set; } = string.Empty;
         public string CustomSearchAdditionalInstructions { get; set; } = string.Empty;
+        public int OpenAiTimeoutSeconds { get; set; } = 300;
         public WebToolsSettings WebTools { get; set; } = new();
 
         public string GetSavedImagesDirectory(string imagesDirectory)
@@ -80,6 +81,7 @@ namespace oaiResponsesAvalonia
                 var json = File.ReadAllText(SettingsPath);
                 var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
                 settings.WebTools ??= new WebToolsSettings();
+                settings.OpenAiTimeoutSeconds = Math.Clamp(settings.OpenAiTimeoutSeconds, 1, 86400);
 
                 return settings;
             }

@@ -17,6 +17,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 /*
  * Code for Responses-tab-controls
@@ -33,6 +34,7 @@ namespace oaiResponsesAvalonia.Views
         private List<ModelData> _allModelsFromApi = new();
         private List<string> _activeModelsForResponses = new();
         private bool _isApplyingResponsesSettings;
+        private CancellationTokenSource? _activeOpenAiRequestCts;
         private bool _responsesWebViewInitialized;
         private bool _responsesViewerPageLoaded;
         private Task? _responsesViewerPageLoadTask;
@@ -200,7 +202,8 @@ namespace oaiResponsesAvalonia.Views
             _responsesClient = new Responses(OpenAPIKey)
             {
                 CustomWebSearchService = customSearchService,
-                PreviewImagePathsProvider = GetPreviewImagePaths
+                PreviewImagePathsProvider = GetPreviewImagePaths,
+                RequestTimeoutSeconds = _settings.OpenAiTimeoutSeconds
             };
             ApplyWebSearchSettingsToClient();
 
@@ -671,6 +674,26 @@ namespace oaiResponsesAvalonia.Views
             ShowResponsesImageGallery(message);
         }
 
+        private void StopOpenAiConnection_Click(object? sender, RoutedEventArgs e)
+        {
+            CancellationTokenSource? activeRequest = _activeOpenAiRequestCts;
+            if (activeRequest is null || activeRequest.IsCancellationRequested)
+                return;
+
+            activeRequest.Cancel();
+            btnStopOpenAiConnection.IsEnabled = false;
+
+            var activity = new DeveloperToolActivityItem
+            {
+                CallId = Guid.NewGuid().ToString("N"),
+                ToolName = "OpenAI connection",
+                Target = "Responses API request"
+            };
+            activity.Update("Stopped by user", "The active OpenAI request was canceled from the Stop Connection button.");
+            DeveloperToolActivities.Add(activity);
+            _appStatus.Set("Stopping OpenAI request...");
+        }
+
         private async void btnResponsesSendRequestClick(object sender, RoutedEventArgs e)
         {
             if (!RuntimeOptions.Current.OpenAiEnabled)
@@ -678,6 +701,9 @@ namespace oaiResponsesAvalonia.Views
                 _appStatus.Set("OpenAI requests are disabled by the --offline runtime option.");
                 return;
             }
+
+            if (_activeOpenAiRequestCts is not null)
+                return;
 
             string userPrompt = ResponsesState.PromptText ?? string.Empty;
             bool hasAttachedFiles = PendingResponseAttachments.Count > 0;
@@ -691,14 +717,18 @@ namespace oaiResponsesAvalonia.Views
                 return;
             }
 
+            DeveloperToolActivities.Clear();
             ResponsesState.IsRequestInProgress = true;
+            _activeOpenAiRequestCts = new CancellationTokenSource();
+            CancellationToken requestCancellationToken = _activeOpenAiRequestCts.Token;
+            btnStopOpenAiConnection.IsEnabled = true;
             using (_appStatus.Operation("Preparing request..."))
             {
                 try
                 {
                     if (RuntimeOptions.Current.NoLogs)
                     {
-                        await SendStandaloneResponseRequestAsync(userPrompt);
+                        await SendStandaloneResponseRequestAsync(userPrompt, requestCancellationToken);
                         return;
                     }
 
@@ -755,7 +785,7 @@ namespace oaiResponsesAvalonia.Views
                     var context = await _historyService.GetContextForApiAsync(sid);
                     var developerToolsOptions = BuildDeveloperToolsOptionsFromState();
                     // We are sending full DB history, so start a fresh response chain.
-                    DeveloperToolActivities.Clear();
+
                     ClearDeveloperToolCallLogs();
                     _responsesClient.ClearConversation();
                     _appStatus.Set("GetChatCompletionWLocal tools.");
@@ -768,7 +798,8 @@ namespace oaiResponsesAvalonia.Views
                         onToolCallActivityAsync: UpdateDeveloperToolActivityAsync,
                         onWorkspaceRootChangedAsync: UpdateDeveloperWorkspaceRootAsync,
                         progress: progress,
-                        mcpServers: ResponsesState.UseMcp ? McpServerStore.Load() : null);
+                        mcpServers: ResponsesState.UseMcp ? McpServerStore.Load() : null,
+                         cancellationToken: requestCancellationToken);
                     developerToolSettingsJson = BuildDeveloperToolSettingsJson();
                     string toolCallLogJson = BuildDeveloperToolCallLogJson();
                     if (result != null)
@@ -814,6 +845,15 @@ namespace oaiResponsesAvalonia.Views
                         _appStatus.Set("No response");
                     }
                 }
+                catch (OperationCanceledException) when (requestCancellationToken.IsCancellationRequested)
+                {
+                    _appStatus.Set("OpenAI request stopped by user.");
+                }
+                catch (OperationCanceledException ex)
+                {
+                    _appStatus.Set("OpenAI request timed out: " + ex.Message);
+                    await _dialogs.ShowMessageAsync(this, "OpenAI Request Timed Out", ex.Message, DialogSeverity.Warning);
+                }
                 catch (Exception ex)
                 {
                     _appStatus.Set("Error: " + ex.Message);
@@ -826,12 +866,15 @@ namespace oaiResponsesAvalonia.Views
                 finally
                 {
                     ResponsesState.IsRequestInProgress = false;
+                    btnStopOpenAiConnection.IsEnabled = false;
+                    _activeOpenAiRequestCts?.Dispose();
+                    _activeOpenAiRequestCts = null;
                 }
             }
         }
 
 
-        private async Task SendStandaloneResponseRequestAsync(string userPrompt)
+        private async Task SendStandaloneResponseRequestAsync(string userPrompt, CancellationToken cancellationToken)
         {
             string model = ResponsesState.SelectedModel;
             string reasoning = ResponsesState.SelectedReasoning;
@@ -878,7 +921,8 @@ namespace oaiResponsesAvalonia.Views
                 onToolCallActivityAsync: UpdateDeveloperToolActivityAsync,
                 onWorkspaceRootChangedAsync: UpdateDeveloperWorkspaceRootAsync,
                 progress: progress,
-                mcpServers: ResponsesState.UseMcp ? McpServerStore.Load() : null);
+                mcpServers: ResponsesState.UseMcp ? McpServerStore.Load() : null,
+                cancellationToken: cancellationToken);
 
             if (result is null)
             {

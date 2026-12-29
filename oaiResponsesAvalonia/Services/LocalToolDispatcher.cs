@@ -240,6 +240,11 @@ namespace oaiResponsesAvalonia.Services
                         ? JsonSerializer.Serialize(new { ok = false, error = "AI Git tools are not enabled." })
                         : await _gitAnalysisToolService.GetRecentCommitsAsync(GetInt(root, "limit"), GetString(root, "path"));
 
+                case "git_compare":
+                    return _gitAnalysisToolService is null
+                        ? JsonSerializer.Serialize(new { ok = false, error = "AI Git tools are not enabled." })
+                        : await _gitAnalysisToolService.CompareAsync(GetString(root, "base_ref"), GetString(root, "target_ref"));
+
                 default:
                     return JsonSerializer.Serialize(new
                     {

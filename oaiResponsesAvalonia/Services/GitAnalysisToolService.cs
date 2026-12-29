@@ -145,6 +145,151 @@ namespace oaiResponsesAvalonia.Services
             }
         }
 
+        public async Task<string> CompareAsync(string? requestedBaseRef, string? requestedTargetRef)
+        {
+            string root = _options.RepositoryRoot?.Trim() ?? string.Empty;
+            if (root.Length == 0 || !Directory.Exists(root))
+                return Error("No accessible workspace root is configured.");
+
+            string repositoryStatus = await _statusService.GetStatusAsync(root).ConfigureAwait(false);
+            if (!IsRepositoryStatus(repositoryStatus))
+                return Error(repositoryStatus);
+
+            string baseRef = requestedBaseRef?.Trim() ?? string.Empty;
+            if (baseRef.Length == 0)
+            {
+                GitCommandResult upstream = await RunGitCommandAsync(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}").ConfigureAwait(false);
+                if (upstream.ExitCode != 0 || string.IsNullOrWhiteSpace(upstream.Output))
+                    return Error("No upstream branch is configured. Supply base_ref explicitly; no default branch is guessed.");
+                baseRef = upstream.Output.Trim();
+            }
+
+            string targetRef = string.IsNullOrWhiteSpace(requestedTargetRef) ? "HEAD" : requestedTargetRef.Trim();
+            if (!IsValidRefInput(baseRef) || !IsValidRefInput(targetRef))
+                return Error("Base and target must be non-empty Git revision names of at most 256 characters.");
+
+            GitCommandResult baseResolution = await RunGitCommandAsync(root, "rev-parse", "--verify", "--end-of-options", baseRef + "^{commit}").ConfigureAwait(false);
+            if (baseResolution.ExitCode != 0)
+                return Error($"Could not resolve base ref '{baseRef}' to a commit.");
+
+            GitCommandResult targetResolution = await RunGitCommandAsync(root, "rev-parse", "--verify", "--end-of-options", targetRef + "^{commit}").ConfigureAwait(false);
+            if (targetResolution.ExitCode != 0)
+                return Error($"Could not resolve target ref '{targetRef}' to a commit.");
+
+            string baseCommit = baseResolution.Output.Trim();
+            string targetCommit = targetResolution.Output.Trim();
+            GitCommandResult mergeBaseResult = await RunGitCommandAsync(root, "merge-base", baseCommit, targetCommit).ConfigureAwait(false);
+            if (mergeBaseResult.ExitCode != 0 || string.IsNullOrWhiteSpace(mergeBaseResult.Output))
+                return Error("Git could not find a merge base for the requested refs; their histories may be unrelated.");
+
+            string mergeBase = mergeBaseResult.Output.Trim();
+            GitCommandResult filesResult = await RunGitCommandAsync(root, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", "--name-status", "-z", mergeBase, targetCommit, "--").ConfigureAwait(false);
+            if (filesResult.ExitCode != 0)
+                return Error("Git could not list files in the requested comparison.");
+
+            GitCommandResult commitsResult = await RunGitCommandAsync(root, "log", "--no-decorate", "--max-count=31", "--date=iso-strict", "--format=%H%x09%ad%x09%an%x09%s", mergeBase + ".." + targetCommit).ConfigureAwait(false);
+            if (commitsResult.ExitCode != 0)
+                return Error("Git could not read commits in the requested comparison.");
+
+            GitCommandResult diffResult = await RunGitCommandAsync(root, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", mergeBase, targetCommit, "--").ConfigureAwait(false);
+            if (diffResult.ExitCode != 0)
+                return Error("Git could not read the requested comparison diff.");
+
+            var allFiles = ParseNameStatus(filesResult.Output);
+            var files = allFiles.Take(MaximumChangedFiles).ToArray();
+            bool filesTruncated = allFiles.Count > files.Length;
+            string[] commitLines = commitsResult.Output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            string commitText = string.Join(Environment.NewLine, commitLines.Take(30));
+            bool commitsTruncated = commitLines.Length > 30 || commitText.Length > MaximumHistoryCharacters;
+            bool diffTruncated = diffResult.Output.Length > MaximumDiffCharacters;
+
+            return JsonSerializer.Serialize(new
+            {
+                ok = true,
+                baseRef,
+                baseCommit,
+                targetRef,
+                targetCommit,
+                comparison = "merge-base-to-target (equivalent to git diff base...target)",
+                mergeBase,
+                workingTreeChangesIncluded = false,
+                fetchPerformed = false,
+                refFreshnessNote = "Remote-tracking refs may reflect the last fetch; this tool does not contact a remote.",
+                files,
+                totalFiles = allFiles.Count,
+                filesTruncated,
+                commits = Truncate(commitText, MaximumHistoryCharacters),
+                commitsTruncated,
+                diff = diffTruncated
+                    ? diffResult.Output.Substring(0, MaximumDiffCharacters) + Environment.NewLine + "[Diff truncated by AI Git tool limit.]"
+                    : diffResult.Output,
+                diffTruncated
+            });
+        }
+
+        private static bool IsValidRefInput(string value) =>
+            !string.IsNullOrWhiteSpace(value) && value.Length <= 256 && !value.Contains('\0');
+
+        private static async Task<GitCommandResult> RunGitCommandAsync(string root, params string[] arguments)
+        {
+            try
+            {
+                var startInfo = CreateGitStartInfo(root);
+                foreach (string argument in arguments)
+                    startInfo.ArgumentList.Add(argument);
+
+                using var process = new Process { StartInfo = startInfo };
+                if (!process.Start())
+                    return new GitCommandResult(-1, string.Empty, "Git could not be started.");
+
+                Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+                Task<string> errorTask = process.StandardError.ReadToEndAsync();
+                using var timeout = new CancellationTokenSource(CommandTimeout);
+                try
+                {
+                    await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { process.Kill(entireProcessTree: true); } catch { }
+                    return new GitCommandResult(-1, string.Empty, "Git command timed out.");
+                }
+
+                return new GitCommandResult(process.ExitCode, await outputTask.ConfigureAwait(false), await errorTask.ConfigureAwait(false));
+            }
+            catch (Exception ex)
+            {
+                return new GitCommandResult(-1, string.Empty, ex.Message);
+            }
+        }
+
+        private static System.Collections.Generic.List<object> ParseNameStatus(string output)
+        {
+            string[] entries = output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+            var files = new System.Collections.Generic.List<object>();
+            for (int index = 0; index < entries.Length;)
+            {
+                string status = entries[index++];
+                if (index >= entries.Length)
+                    break;
+                string path = entries[index++];
+                if ((status.StartsWith("R", StringComparison.Ordinal) || status.StartsWith("C", StringComparison.Ordinal)) && index < entries.Length)
+                {
+                    string previousPath = path;
+                    path = entries[index++];
+                    files.Add(new { status, path, previousPath });
+                }
+                else
+                {
+                    files.Add(new { status, path });
+                }
+            }
+
+            return files;
+        }
+
+        private sealed record GitCommandResult(int ExitCode, string Output, string Error);
+
         private bool TryValidateRepositoryPath(string relativePath, out string error)
         {
             error = string.Empty;
